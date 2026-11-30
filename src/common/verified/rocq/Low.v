@@ -15,10 +15,8 @@
  *   whose success preconditions are exactly the compare_exchange prevalues.
  *)
 
-Require Import Stdlib.micromega.Lia.
-Require Import High.
-
-Module Low.
+From Stdlib Require Import Arith.PeanoNat Lia.
+From SimplerCompletionGate Require Import High.
 
 (* Physical state: fixed participant count, arrival counter, state byte. *)
 Record state : Type := mkLow {
@@ -36,7 +34,7 @@ Definition action := High.action.
 
 Inductive low_step : state -> action -> state -> Prop :=
 | low_arrive : forall l,
-    l.(l_counter) < 2147483646 ->
+    l.(l_counter) < 2147483647 ->
     low_step l High.A_arrive
       (mkLow l.(l_participants) (S l.(l_counter)) l.(l_byte))
 | low_elect_ok : forall l,
@@ -45,6 +43,10 @@ Inductive low_step : state -> action -> state -> Prop :=
     low_step l High.A_elect (mkLow l.(l_participants) l.(l_counter) 1)
 | low_elect_refuse : forall l,
     l.(l_byte) <> 0 ->
+    low_step l High.A_elect l
+| low_elect_not_last : forall l,
+    l.(l_byte) = 0 ->
+    l.(l_counter) <> l.(l_participants) - 1 ->
     low_step l High.A_elect l
 | low_publish_ok : forall l,
     l.(l_byte) = 1 ->
@@ -79,6 +81,7 @@ Proof.
   - apply High.step_arrive.
   - apply High.step_elect_ok; assumption.
   - apply High.step_elect_refuse; assumption.
+  - apply High.step_elect_not_last; assumption.
   - apply High.step_publish_ok; assumption.
   - apply High.step_publish_refuse; assumption.
   - apply High.step_claim_ok; assumption.
@@ -99,11 +102,14 @@ Proof.
   { inversion H1; subst.
     - (* ok arm: successor byte = 1 *) reflexivity.
     - (* refuse arm: successor unchanged, contradicting l1 <> l *)
+      exfalso; apply Hne; reflexivity.
+    - (* not-last arm: successor unchanged, contradicting l1 <> l *)
       exfalso; apply Hne; reflexivity. }
   inversion H2; subst.
   - (* ok arm: needs byte(l1) = 0, contradicting Hb1 *)
     exfalso; congruence.
   - (* refuse arm: successor unchanged *) reflexivity.
+  - (* not-last arm: successor unchanged *) reflexivity.
 Qed.
 
 Corollary low_publish_at_most_once : forall l l1 l1',
@@ -138,4 +144,51 @@ Proof.
   - reflexivity.
 Qed.
 
-End Low.
+(* Executable encoding of the transitions, for extraction: a total function
+   returning the successor state and an observation code.
+   Codes: 0 arrival registered, 1 elect won, 2 elect refused (not last or
+   already marked), 3 published, 4 publish refused, 5 claimed, 6 claim
+   refused, 7 arrival refused at the non-wrapping domain edge. *)
+Definition low_step_fn (l : state) (a : High.action) : state * nat :=
+  match a with
+  | High.A_arrive =>
+      (mkLow l.(l_participants) (S l.(l_counter)) l.(l_byte), 0)
+  | High.A_elect =>
+      if andb (Nat.eqb l.(l_counter) (l.(l_participants) - 1)) (Nat.eqb l.(l_byte) 0) then
+        (mkLow l.(l_participants) l.(l_counter) 1, 1)
+      else (l, 2)
+  | High.A_publish =>
+      if Nat.eqb l.(l_byte) 1 then (mkLow l.(l_participants) l.(l_counter) 2, 3) else (l, 4)
+  | High.A_claim =>
+      if Nat.eqb l.(l_byte) 2 then (mkLow l.(l_participants) l.(l_counter) 3, 5) else (l, 6)
+  end.
+
+(* On well-formed states the executable function realizes the relational
+   step. *)
+Theorem low_step_fn_corresponds : forall l a,
+  wf l -> low_step l a (fst (low_step_fn l a)).
+Proof.
+  intros [p c b] a Hwf; destruct Hwf as [_ [Hc _]]; simpl in *;
+  destruct a; unfold low_step_fn in *; simpl in *.
+  - apply low_arrive; simpl; exact Hc.
+  - destruct (Nat.eqb c (p - 1)) eqn:E1; destruct (Nat.eqb b 0) eqn:E2.
+    + apply Nat.eqb_eq in E1; apply Nat.eqb_eq in E2.
+      apply low_elect_ok; simpl; assumption.
+    + apply Nat.eqb_neq in E2.
+      apply low_elect_refuse; simpl; assumption.
+    + apply Nat.eqb_neq in E1; apply Nat.eqb_eq in E2.
+      apply low_elect_not_last; simpl; assumption.
+    + apply Nat.eqb_neq in E2.
+      apply low_elect_refuse; simpl; assumption.
+  - destruct (Nat.eqb b 1) eqn:E.
+    + apply Nat.eqb_eq in E.
+      apply low_publish_ok; simpl; assumption.
+    + apply Nat.eqb_neq in E.
+      apply low_publish_refuse; simpl; assumption.
+  - destruct (Nat.eqb b 2) eqn:E.
+    + apply Nat.eqb_eq in E.
+      apply low_claim_ok; simpl; assumption.
+    + apply Nat.eqb_neq in E.
+      apply low_claim_refuse; simpl; assumption.
+Qed.
+

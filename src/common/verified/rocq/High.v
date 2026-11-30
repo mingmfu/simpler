@@ -15,9 +15,7 @@
  * have).
  *)
 
-Require Import Stdlib.micromega.Lia.
-
-Module High.
+From Stdlib Require Import Arith.PeanoNat Lia.
 
 (* Round protocol state. n_participants is the fixed participant count of
    the gate (the C++ per-round calling convention), h_arrivals the number of
@@ -46,6 +44,10 @@ Inductive step : state -> action -> state -> Prop :=
     step s A_elect (mkState s.(n_participants) s.(h_arrivals) 1)
 | step_elect_refuse : forall s,
     s.(h_stage) <> 0 ->
+    step s A_elect s
+| step_elect_not_last : forall s,
+    s.(h_stage) = 0 ->
+    s.(h_arrivals) <> s.(n_participants) - 1 ->
     step s A_elect s
 | step_publish_ok : forall s,
     s.(h_stage) = 1 ->
@@ -82,6 +84,7 @@ Proof.
   intros s s'; unfold success; split.
   - intros [Hst Hne]; inversion Hst; subst.
     + repeat split; try assumption; reflexivity.
+    + exfalso; apply Hne; reflexivity.
     + exfalso; apply Hne; reflexivity.
   - intros [H1 [H2 H3]]; subst s'; split.
     + apply step_elect_ok; assumption.
@@ -144,6 +147,7 @@ Lemma elect_step_cases : forall s s',
 Proof.
   intros s s' H; inversion H; subst.
   - right; repeat split; try assumption; reflexivity.
+  - left; reflexivity.
   - left; reflexivity.
 Qed.
 
@@ -213,4 +217,3 @@ Proof.
   intros s s' H; apply elect_success_iff in H; destruct H as [H1 _]; lia.
 Qed.
 
-End High.
