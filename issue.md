@@ -80,6 +80,8 @@
 ## 5. 本轮形式化验证产物（修改时不得破坏）
 
 - **Verus 全验证核心**：`src/common/verified/completion_gate_verified.rs`（`verus --no-cheating`：4 verified, 0 errors）。恰一末者/恰一发布/恰一认领由三态字节 CAS(0→1→2→3) 前值语义机械保证；计数 fetch_add_wrapping 与物理 i32 一致。
+- **CreditCallGate 决策核心**（批次二）：`src/common/verified/credit_call_gate_core.rs`（`--no-cheating`：13 verified, 0 errors）。锁内全部状态转移/计数决策转发到验证核心（单向状态编码、恰一 closer owner、Closing 拒 Ordinary 留 Cancel、owner cancel 租约计数使 drain 不可能中途见零、Detached⟹零在途——dlclose 安全性）；C++ 侧保留 mutex 与两个 cv（信任面与原版同构）；8 线程并发 smoke 通过（恰一 owner、drain-to-zero、二次 close Already、post-detach 拒绝）。
+- **CreditCallGate Rocq 精化**：`src/common/verified/rocq/credit/{CreditHigh,CreditLow}.v` + 提取 oracle；12 定理全部 closed（`refactor_prove`: THEOREMS_CHECKED；`refactor_verify`: integrity-verified，27 artifacts，evidenceSha256 `26a271ae1bcd9aa62be9ca955a013c131236a4c09c86917885076054b741bc2c`，证据包 `fm-reports/evidence/fm-witness-refinement-mi66cxwb/model`）。
 - **FFI 薄壳**（信任边界，同 C++ 原版指针纪律，无假设 spec）：`src/common/verified/completion_gate_ffi.rs`。
 - **C++ 替换**：`src/common/utils/thread_completion_gate.h` 已转发到验证核心（API 不变，4 个 aicpu_executor 调用点零改动）。
 - **Rocq 精化**：`src/common/verified/rocq/High.v` + `Low.v` + `Extract.v` + `oracle_main.ml`（`refactor_prove`：THEOREMS_CHECKED，**14 个定理全部 closed**、零 Axiom 零 Admitted；提取的 OCaml oracle 随证据包交付）；manifest `fm-witness-refinement.json`（repo 根与 rocq 目录各一份）；证据包 `fm-reports/evidence/fm-witness-refinement-bswq97xm/model`（`refactor_verify`：**integrity-verified**，27 artifacts，evidenceSha256 `cbe85a9ab920bb52491a4682949b062d18dded2c201c10c6405fb73dfdb4944f`）。
