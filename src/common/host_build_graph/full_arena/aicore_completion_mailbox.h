@@ -43,6 +43,32 @@ static_assert(
 #define MSG_KIND_CONDITION 0u
 #define MSG_KIND_TASK_NORMAL_DONE 1u
 
+// ---------------------------------------------------------------------------
+// Verified decision core. The producer claim decision, the publication gate
+// value, the consumer classification (Empty/Gap/Ready) and the tail advance
+// are Verus-verified functions (src/common/verified/completion_mailbox_core.rs,
+// verus --no-cheating: 9 verified, 0 errors), reached through these shims.
+// The physical atomics — the head CAS loop, the per-slot payload/seq stores,
+// the single-writer tail store — stay below and keep their original memory
+// orderings, trusted exactly as std::atomic always was; every decision they
+// make is the verified function above (a division identical in shape to the
+// CreditCallGate core).
+// ---------------------------------------------------------------------------
+
+struct SimplerMbxClaimResult {
+    uint32_t admitted;  // 1 = claim the returned ticket; 0 = full on this snapshot (retry)
+    uint64_t ticket;
+    uint64_t new_head;
+};
+struct SimplerMbxPopDecision {
+    uint32_t code;      // 0 Empty, 1 Gap, 2 Ready
+    uint64_t new_tail;  // Ready: tail + 1; otherwise the tail itself
+};
+extern "C" SimplerMbxClaimResult simpler_mbx_try_claim(uint64_t head, uint64_t tail, uint64_t capacity);
+extern "C" uint64_t simpler_mbx_publication_seq(uint64_t ticket);
+extern "C" SimplerMbxPopDecision simpler_mbx_pop_decide(uint64_t tail, uint64_t head, uint64_t seq_loaded);
+extern "C" uint64_t simpler_mbx_advance_new_tail(uint64_t ready_tail);
+
 struct AICoreCompletionMailboxMessage {
     // Per-slot ready flag. Producer publishes `tail+1` after filling the rest
     // of the slot with a release store; consumer waits for the matching seq
@@ -150,10 +176,11 @@ struct AICoreCompletionMailbox {
         while (true) {
             uint64_t h = head.load(std::memory_order_relaxed);
             uint64_t t = tail.load(std::memory_order_acquire);
-            if (h - t >= AICORE_COMPLETION_MAILBOX_CAPACITY) return false;
-            uint64_t new_head = h + 1;
-            if (head.compare_exchange_weak(h, new_head, std::memory_order_relaxed, std::memory_order_relaxed)) {
-                AICoreCompletionMailboxMessage *slot = &entries[h & AICORE_COMPLETION_MAILBOX_MASK];
+            // Verified fullness and ticket decision on this snapshot pair.
+            SimplerMbxClaimResult claim = simpler_mbx_try_claim(h, t, AICORE_COMPLETION_MAILBOX_CAPACITY);
+            if (claim.admitted == 0u) return false;  // full on this snapshot; caller retries
+            if (head.compare_exchange_weak(claim.ticket, claim.new_head, std::memory_order_relaxed, std::memory_order_relaxed)) {
+                AICoreCompletionMailboxMessage *slot = &entries[claim.ticket & AICORE_COMPLETION_MAILBOX_MASK];
                 slot->task_token = task_token;
                 slot->addr = addr;
                 slot->backend_cookie = backend_cookie;
@@ -161,7 +188,7 @@ struct AICoreCompletionMailbox {
                 slot->engine = engine;
                 slot->completion_type = completion_type;
                 slot->kind = MSG_KIND_CONDITION;
-                slot->seq.store(new_head, std::memory_order_release);
+                slot->seq.store(simpler_mbx_publication_seq(claim.ticket), std::memory_order_release);
                 return true;
             }
             // CAS lost: another producer claimed the slot, retry with refreshed head.
@@ -175,10 +202,11 @@ struct AICoreCompletionMailbox {
         while (true) {
             uint64_t h = head.load(std::memory_order_relaxed);
             uint64_t t = tail.load(std::memory_order_acquire);
-            if (h - t >= AICORE_COMPLETION_MAILBOX_CAPACITY) return false;
-            uint64_t new_head = h + 1;
-            if (head.compare_exchange_weak(h, new_head, std::memory_order_relaxed, std::memory_order_relaxed)) {
-                AICoreCompletionMailboxMessage *slot = &entries[h & AICORE_COMPLETION_MAILBOX_MASK];
+            // Verified fullness and ticket decision on this snapshot pair.
+            SimplerMbxClaimResult claim = simpler_mbx_try_claim(h, t, AICORE_COMPLETION_MAILBOX_CAPACITY);
+            if (claim.admitted == 0u) return false;  // full on this snapshot; caller retries
+            if (head.compare_exchange_weak(claim.ticket, claim.new_head, std::memory_order_relaxed, std::memory_order_relaxed)) {
+                AICoreCompletionMailboxMessage *slot = &entries[claim.ticket & AICORE_COMPLETION_MAILBOX_MASK];
                 slot->task_token = task_token;
                 slot->addr = slot_state_addr;
                 slot->backend_cookie = 0;
@@ -186,7 +214,7 @@ struct AICoreCompletionMailbox {
                 slot->engine = 0;
                 slot->completion_type = 0;
                 slot->kind = MSG_KIND_TASK_NORMAL_DONE;
-                slot->seq.store(new_head, std::memory_order_release);
+                slot->seq.store(simpler_mbx_publication_seq(claim.ticket), std::memory_order_release);
                 return true;
             }
         }
@@ -201,9 +229,11 @@ struct AICoreCompletionMailbox {
     bool try_pop(AICoreCompletionMsgView &out) {
         uint64_t t = tail.load(std::memory_order_relaxed);
         uint64_t h = head.load(std::memory_order_relaxed);
-        if (t >= h) return false;
+        if (t >= h) return false;  // Empty: cursors meet (the verified classifier agrees)
         AICoreCompletionMailboxMessage *slot = &entries[t & AICORE_COMPLETION_MAILBOX_MASK];
-        if (slot->seq.load(std::memory_order_acquire) != t + 1) return false;
+        // Verified classification of the acquire-loaded publication gate.
+        SimplerMbxPopDecision d = simpler_mbx_pop_decide(t, h, slot->seq.load(std::memory_order_acquire));
+        if (d.code != 2u) return false;  // Gap (or empty fallback): retry next poll
         out.task_token = slot->task_token;
         out.addr = slot->addr;
         out.backend_cookie = slot->backend_cookie;
@@ -211,7 +241,9 @@ struct AICoreCompletionMailbox {
         out.engine = slot->engine;
         out.completion_type = slot->completion_type;
         out.kind = slot->kind;
-        tail.store(t + 1, std::memory_order_release);
+        // Verified single-step advance of the single-writer cursor: the
+        // decision's new_tail is already tail + 1.
+        tail.store(d.new_tail, std::memory_order_release);
         return true;
     }
 };

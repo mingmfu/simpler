@@ -1,0 +1,1 @@
+core::option::Option<(u64, u64)>: vstd::prelude::SpecEq<core::option::Option<(u64, vstd::prelude::int)>>

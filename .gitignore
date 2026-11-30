@@ -79,3 +79,14 @@ src/common/verified/rocq/credit/oracle_main.o
 src/common/verified/rocq/credit/credit_gate_low.*
 src/common/verified/rocq/credit/.lia.cache
 src/common/verified/rocq/credit/audit.v
+src/common/verified/rocq/mailbox/*.vo
+src/common/verified/rocq/mailbox/*.vos
+src/common/verified/rocq/mailbox/*.vok
+src/common/verified/rocq/mailbox/*.glob
+src/common/verified/rocq/mailbox/.*.aux
+src/common/verified/rocq/mailbox/*.cmi
+src/common/verified/rocq/mailbox/*.cmx
+src/common/verified/rocq/mailbox/*.o
+src/common/verified/rocq/mailbox/mbx_oracle*
+src/common/verified/rocq/mailbox/mailbox_low.*
+src/common/verified/rocq/mailbox/.lia.cache

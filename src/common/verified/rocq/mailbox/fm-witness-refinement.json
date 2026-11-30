@@ -1,0 +1,33 @@
+{
+  "namespace": "SimplerMailbox",
+  "modules": [
+    "MailboxHigh",
+    "MailboxLow"
+  ],
+  "theorems": [
+    "MailboxHigh.step_preserves_wf",
+    "MailboxHigh.tail_le_head",
+    "MailboxHigh.claim_success_iff",
+    "MailboxHigh.publish_exactly_once",
+    "MailboxHigh.publish_twice_preserves",
+    "MailboxHigh.pop_ready_iff",
+    "MailboxHigh.pop_refused_preserves",
+    "MailboxHigh.pop_ready_requires_published",
+    "MailboxLow.low_step_correspondence",
+    "MailboxLow.low_step_preserves_wf",
+    "MailboxLow.low_publish_success_gate",
+    "MailboxLow.low_publish_at_most_once",
+    "MailboxLow.low_advance_moves_one",
+    "MailboxLow.low_capacity_preserved"
+  ],
+  "source_files": [
+    "MailboxHigh.v",
+    "MailboxLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "MailboxHigh.v",
+    "MailboxLow.v"
+  ]
+}

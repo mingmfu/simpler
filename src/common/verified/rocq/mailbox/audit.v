@@ -1,0 +1,14 @@
+From SimplerMailbox Require Import MailboxHigh MailboxLow.
+Print Assumptions MailboxHigh.step_preserves_wf.
+Print Assumptions MailboxHigh.tail_le_head.
+Print Assumptions MailboxHigh.claim_success_iff.
+Print Assumptions MailboxHigh.publish_exactly_once.
+Print Assumptions MailboxHigh.pop_ready_iff.
+Print Assumptions MailboxHigh.pop_refused_preserves.
+Print Assumptions MailboxHigh.pop_ready_requires_published.
+Print Assumptions MailboxLow.low_step_correspondence.
+Print Assumptions MailboxLow.low_step_preserves_wf.
+Print Assumptions MailboxLow.low_publish_success_gate.
+Print Assumptions MailboxLow.low_publish_at_most_once.
+Print Assumptions MailboxLow.low_advance_moves_one.
+Print Assumptions MailboxLow.low_capacity_preserved.

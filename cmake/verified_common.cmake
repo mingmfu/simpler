@@ -73,9 +73,18 @@ function(simpler_link_credit_call_gate target mode)
         credit_call_gate_core.rs credit_call_gate_ffi.rs)
 endfunction()
 
+# The Verus-verified MPSC-ring decision core (replaces the inline decisions
+# in src/common/host_build_graph/full_arena/aicore_completion_mailbox.h).
+# Consumed by the AICPU executors.
+function(simpler_link_completion_mailbox target mode)
+    _simpler_link_verus_component(${target} ${mode} completion_mailbox
+        completion_mailbox_core.rs completion_mailbox_ffi.rs)
+endfunction()
+
 # Wire the verified components into an AICPU kernel target.
 function(simpler_link_verified_common target mode)
     simpler_link_completion_gate(${target} ${mode})
+    simpler_link_completion_mailbox(${target} ${mode})
 endfunction()
 
 # Wire the verified components into a host runtime target.
