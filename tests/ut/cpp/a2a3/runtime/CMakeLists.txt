@@ -34,6 +34,7 @@ target_sources(test_a2a3_tmr_scheduler_retirement PRIVATE
     ${A2A3_RUNTIME_DIR}/shared/runtime.cpp)
 target_include_directories(test_a2a3_hbg_scheduler_retirement PRIVATE
     ${SIMPLER_SRC}/a2a3/runtime/host_build_graph)
+simpler_link_graph_predicate(test_a2a3_hbg_scheduler_retirement sim)
 target_sources(test_a2a3_hbg_scheduler_retirement PRIVATE
     ${HBG_COMMON_SHARED_DIR}/runtime.cpp
     ${HBG_RUNTIME_DIR}/scheduler/scheduler_dispatch.cpp

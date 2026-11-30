@@ -70,6 +70,8 @@ endif()
 
 # Create shared library (host-compatible for dlopen)
 add_library(aicpu_kernel SHARED ${AICPU_SOURCES})
+include("${SIMPLER_CMAKE_DIR}/verified_aicpu.cmake")
+simpler_link_graph_sources(aicpu_kernel sim ${AICPU_SOURCES})
 include("${SIMPLER_CMAKE_DIR}/profiling_config.cmake")
 simpler_configure_profiling(aicpu_kernel)
 

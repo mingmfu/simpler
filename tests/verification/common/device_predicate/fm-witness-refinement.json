@@ -1,0 +1,20 @@
+{
+  "namespace": "SimplerDevicePredicate",
+  "modules": [
+    "High",
+    "Low"
+  ],
+  "theorems": [
+    "Low.correspondence"
+  ],
+  "source_files": [
+    "High.v",
+    "Low.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "High.v",
+    "Low.v"
+  ]
+}

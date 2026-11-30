@@ -19,6 +19,17 @@
 
 namespace {
 
+struct PredicateAddress {
+    uint64_t addr;
+    uint64_t valid;
+};
+extern "C" PredicateAddress simpler_graph_predicate_address(
+    uint8_t op, uint8_t declared, uint64_t width, uint64_t base, uint64_t start, uint64_t offset, uint64_t extent
+);
+static_assert(static_cast<uint8_t>(PredicateOp::EQ) == 1 && static_cast<uint8_t>(PredicateOp::NE) == 2 &&
+              static_cast<uint8_t>(PredicateOp::GT) == 3 && static_cast<uint8_t>(PredicateOp::LT) == 4 &&
+              static_cast<uint8_t>(PredicateOp::GE) == 5 && static_cast<uint8_t>(PredicateOp::LE) == 6);
+
 GraphExecution *acquire_execution_storage(
     uintptr_t storage_addr, size_t storage_bytes, int32_t task_count, int32_t tensor_arg_count,
     int32_t scalar_arg_count, int32_t edge_count, GraphArgumentStorage argument_storage
@@ -271,33 +282,12 @@ bool graph_rebind_tensor(
 bool graph_predicate_resolve(
     const simpler::hbg::Tensor &operand, const GraphPredicate &predicate, DispatchPredicate *resolved_out
 ) {
-    // pass() treats an operator it does not recognize as "always dispatch", so an
-    // unknown code from the image must not reach it. Enumerating the operators
-    // without a default makes a newly added one a build warning here rather than
-    // a silent pass.
-    bool operator_known = false;
-    switch (static_cast<PredicateOp>(predicate.op)) {
-    case PredicateOp::EQ:
-    case PredicateOp::NE:
-    case PredicateOp::GT:
-    case PredicateOp::LT:
-    case PredicateOp::GE:
-    case PredicateOp::LE:
-        operator_known = true;
-        break;
-    case PredicateOp::NONE:
-        break;
-    }
-    if (!operator_known) return false;
-    const uint64_t element_size = get_element_size(operand.dtype);
-    if (element_size != 1 && element_size != 2 && element_size != 4 && element_size != 8) return false;
-    if (predicate.elem_size != element_size || predicate.elem_offset >= operand.extent_elem_cache) return false;
-    // The recorder bounded elem_offset by the operand's own extent. That the extent itself
-    // lies inside the operand's buffer is a property of the well-formed tensor the caller
-    // passed, so the scaled sum stays inside the buffer this resolves against.
-    const uint64_t byte_offset = (operand.start_offset + predicate.elem_offset) * element_size;
-
-    resolved_out->addr = operand.buffer.addr + byte_offset;
+    const auto address = simpler_graph_predicate_address(
+        predicate.op, predicate.elem_size, get_element_size(operand.dtype), operand.buffer.addr,
+        operand.start_offset, predicate.elem_offset, operand.extent_elem_cache
+    );
+    if (!address.valid) return false;
+    resolved_out->addr = address.addr;
     resolved_out->target = predicate.target;
     resolved_out->elem_size = predicate.elem_size;
     resolved_out->op = static_cast<PredicateOp>(predicate.op);

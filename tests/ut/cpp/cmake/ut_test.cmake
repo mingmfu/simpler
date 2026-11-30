@@ -67,6 +67,8 @@ function(simpler_ut_add_target)
     endif()
 
     add_executable(${T_NAME} ${T_SOURCES})
+    include("${SIMPLER_SRC}/../cmake/verified_aicpu.cmake")
+    simpler_link_graph_sources(${T_NAME} sim ${T_SOURCES})
 
     # Record which case files this target consumed, so the directory's glob
     # knows what is already declared and takes only the rest.
