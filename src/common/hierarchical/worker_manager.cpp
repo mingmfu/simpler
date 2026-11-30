@@ -1864,6 +1864,9 @@ extern "C" uint32_t simpler_control_wait_decide(uint32_t state, bool deadline_re
 extern "C" void simpler_control_poison_set_before_store();  // idempotence marker (see below)
 struct SimplerControlDone { uint32_t is_success; uint32_t write_back_idle; };
 extern "C" SimplerControlDone simpler_control_done_disposition(int32_t err);
+extern "C" uint32_t simpler_payload_reconcile(bool pending, bool same_command, bool retiring);
+extern "C" uint32_t simpler_payload_wait_exn(bool mailbox_idle);
+extern "C" uint32_t simpler_payload_retire(bool child_dead, bool done);
 
 void LocalMailboxEndpoint::require_control_admission(bool retiring) const {
     if (!simpler_control_admission(
@@ -2120,8 +2123,12 @@ std::vector<uint8_t> LocalMailboxEndpoint::control_payload(
     const auto *begin = static_cast<const uint8_t *>(payload);
     if (pending_payload_) {
         const auto &pending = *pending_payload_;
-        if (!retiring || pending.sub_cmd != sub_cmd || pending.request.size() != payload_size ||
-            !std::equal(pending.request.begin(), pending.request.end(), begin)) {
+        // Verified reconcile decision: only the same command under the
+        // retiring flag may re-enter; anything else is the reconcile
+        // refusal.
+        const bool same_command = pending.sub_cmd == sub_cmd && pending.request.size() == payload_size &&
+                                  std::equal(pending.request.begin(), pending.request.end(), begin);
+        if (simpler_payload_reconcile(true, same_command, retiring) != 1u) {
             throw std::runtime_error("control_payload: reconcile the original timed-out command before cleanup");
         }
     } else {
@@ -2145,7 +2152,11 @@ std::vector<uint8_t> LocalMailboxEndpoint::control_payload(
     try {
         wait_control_done("control_payload", timeout_s);
     } catch (...) {
-        if (read_mailbox_state() == MailboxState::IDLE) pending_payload_.reset();
+        // Verified exception disposition: the payload survives exactly
+        // when the mailbox did not settle back to IDLE.
+        if (simpler_payload_wait_exn(read_mailbox_state() == MailboxState::IDLE) == 1u) {
+            pending_payload_.reset();
+        }
         throw;
     }
     const auto *result = static_cast<const uint8_t *>(pending_payload_->staging->addr());
@@ -2157,12 +2168,17 @@ std::vector<uint8_t> LocalMailboxEndpoint::control_payload(
 void LocalMailboxEndpoint::check_control_payload_retired() {
     std::lock_guard<std::mutex> lock(mailbox_mu_);
     if (!pending_payload_) return;
-    if (!check_child_death().empty()) {
-        pending_payload_.reset();  // Proven exit ends payload access, not command uncertainty.
+    // Verified retirement decision: a proven exit ends the payload
+    // access unconditionally; otherwise DONE waits and an unresolved
+    // command refuses (closing may discard a completed ALLOCATE reply
+    // whose storage belongs to the child).
+    const uint32_t retire = simpler_payload_retire(
+        !check_child_death().empty(), read_mailbox_state() == MailboxState::CONTROL_DONE);
+    if (retire == 0u) {
+        pending_payload_.reset();
         return;
     }
-    // Closing may discard a completed ALLOCATE reply: its storage still belongs to the child.
-    if (read_mailbox_state() != MailboxState::CONTROL_DONE) {
+    if (retire == 1u) {
         throw std::runtime_error("control_payload is unresolved; retry close after its original reply arrives");
     }
     try {

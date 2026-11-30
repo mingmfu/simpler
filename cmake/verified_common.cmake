@@ -117,6 +117,13 @@ function(simpler_link_ring_alloc_core target mode)
         ring_alloc_core.rs ring_alloc_ffi.rs)
 endfunction()
 
+# The Verus-verified control-payload reconcile decisions (the payload
+# half of the B2 path in worker_manager.cpp).
+function(simpler_link_payload_reconcile_core target mode)
+    _simpler_link_verus_component(${target} ${mode} payload_reconcile
+        payload_reconcile_core.rs payload_reconcile_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
@@ -124,4 +131,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_control_command_core(${target} ${mode})
     simpler_link_group_mailbox_core(${target} ${mode})
     simpler_link_ring_alloc_core(${target} ${mode})
+    simpler_link_payload_reconcile_core(${target} ${mode})
 endfunction()
