@@ -1,0 +1,33 @@
+{
+  "namespace": "SimplerCompletionGate",
+  "modules": [
+    "High",
+    "Low"
+  ],
+  "theorems": [
+    "High.stage_monotone",
+    "High.elect_success_iff",
+    "High.publish_success_iff",
+    "High.claim_success_iff",
+    "High.elect_success_at_most_once",
+    "High.publish_success_at_most_once",
+    "High.claim_success_at_most_once",
+    "High.claim_success_implies_published_stage",
+    "High.elect_success_implies_round_full",
+    "Low.low_step_correspondence",
+    "Low.low_step_fn_corresponds",
+    "Low.low_elect_at_most_once",
+    "Low.low_publish_at_most_once",
+    "Low.low_claim_at_most_once"
+  ],
+  "source_files": [
+    "src/common/verified/rocq/High.v",
+    "src/common/verified/rocq/Low.v",
+    "src/common/verified/rocq/Extract.v",
+    "src/common/verified/rocq/oracle_main.ml"
+  ],
+  "compile_order": [
+    "src/common/verified/rocq/High.v",
+    "src/common/verified/rocq/Low.v"
+  ]
+}
