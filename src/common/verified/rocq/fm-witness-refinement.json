@@ -21,13 +21,13 @@
     "Low.low_claim_at_most_once"
   ],
   "source_files": [
-    "src/common/verified/rocq/High.v",
-    "src/common/verified/rocq/Low.v",
-    "src/common/verified/rocq/Extract.v",
-    "src/common/verified/rocq/oracle_main.ml"
+    "High.v",
+    "Low.v",
+    "Extract.v",
+    "oracle_main.ml"
   ],
   "compile_order": [
-    "src/common/verified/rocq/High.v",
-    "src/common/verified/rocq/Low.v"
+    "High.v",
+    "Low.v"
   ]
 }
