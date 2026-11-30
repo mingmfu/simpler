@@ -1,0 +1,296 @@
+DIGEST 60adbf5467d81a9948db5061bd8447ce
+FSimplerControlCommand.ControlHigh
+R1006:1019 Stdlib.Arith.PeanoNat <> <> lib
+R1021:1023 Stdlib.micromega.Lia <> <> lib
+rec 1034:1038 <> state
+proj 1059:1065 <> m_state
+proj 1132:1141 <> m_poisoned
+proj 1188:1196 <> m_pending
+R1069:1071 Corelib.Init.Datatypes <> nat ind
+R1145:1148 Corelib.Init.Datatypes <> bool ind
+R1200:1203 Corelib.Init.Datatypes <> bool ind
+def 1262:1263 <> wf
+R1270:1274 SimplerControlCommand.ControlHigh <> state rec
+binder 1266:1266 <> s:5
+R1298:1301 Corelib.Init.Peano <> ::nat_scope:x_'<='_x not
+R1289:1295 SimplerControlCommand.ControlHigh <> m_state proj
+R1297:1297 SimplerControlCommand.ControlHigh <> s:5 var
+ind 1316:1321 <> action
+constr 1335:1341 <> A_admit
+constr 1416:1421 <> A_wait
+constr 1487:1492 <> A_done
+constr 1554:1561 <> A_poison
+R1349:1352 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1345:1348 Corelib.Init.Datatypes <> bool ind
+R1353:1358 SimplerControlCommand.ControlHigh <> action:6 ind
+R1428:1431 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1425:1427 Corelib.Init.Datatypes <> nat ind
+R1432:1437 SimplerControlCommand.ControlHigh <> action:6 ind
+R1499:1502 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1496:1498 Corelib.Init.Datatypes <> nat ind
+R1503:1508 SimplerControlCommand.ControlHigh <> action:6 ind
+R1565:1570 SimplerControlCommand.ControlHigh <> action:6 ind
+scheme 1316:1321 <> action_rect
+scheme 1316:1321 <> action_ind
+scheme 1316:1321 <> action_rec
+scheme 1316:1321 <> action_sind
+def 1672:1677 <> admits
+R1684:1688 SimplerControlCommand.ControlHigh <> state rec
+binder 1680:1680 <> s:8
+R1703:1706 Corelib.Init.Datatypes <> bool ind
+binder 1692:1699 <> retiring:9
+R1721:1721 Corelib.Init.Logic <> ::type_scope:x_'\/'_x not
+R1807:1814 Corelib.Init.Logic <> ::type_scope:x_'\/'_x not
+R1893:1893 Corelib.Init.Logic <> ::type_scope:x_'\/'_x not
+R1742:1745 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1734:1736 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1722:1731 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R1733:1733 SimplerControlCommand.ControlHigh <> s:8 var
+R1737:1741 Corelib.Init.Datatypes <> false constr
+R1765:1772 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1806:1806 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1757:1759 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1746:1754 SimplerControlCommand.ControlHigh <> m_pending proj
+R1756:1756 SimplerControlCommand.ControlHigh <> s:8 var
+R1760:1764 Corelib.Init.Datatypes <> false constr
+R1786:1789 Corelib.Init.Logic <> ::type_scope:x_'\/'_x not
+R1782:1784 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1773:1779 SimplerControlCommand.ControlHigh <> m_state proj
+R1781:1781 SimplerControlCommand.ControlHigh <> s:8 var
+R1798:1800 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1790:1797 SimplerControlCommand.ControlHigh <> retiring:9 var
+R1801:1805 Corelib.Init.Datatypes <> false constr
+R1834:1837 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1827:1829 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1815:1824 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R1826:1826 SimplerControlCommand.ControlHigh <> s:8 var
+R1830:1833 Corelib.Init.Datatypes <> true constr
+R1853:1856 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1846:1848 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1838:1845 SimplerControlCommand.ControlHigh <> retiring:9 var
+R1849:1852 Corelib.Init.Datatypes <> true constr
+R1870:1873 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R1866:1868 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1857:1863 SimplerControlCommand.ControlHigh <> m_state proj
+R1865:1865 SimplerControlCommand.ControlHigh <> s:8 var
+R1885:1887 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R1874:1882 SimplerControlCommand.ControlHigh <> m_pending proj
+R1884:1884 SimplerControlCommand.ControlHigh <> s:8 var
+R1888:1892 Corelib.Init.Datatypes <> false constr
+ind 1907:1910 <> step
+constr 1952:1961 <> step_admit
+constr 2050:2067 <> step_admit_refused
+constr 2130:2143 <> step_wait_done
+constr 2206:2222 <> step_wait_timeout
+constr 2335:2348 <> step_wait_keep
+constr 2426:2434 <> step_done
+constr 2533:2543 <> step_poison
+R1919:1922 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1914:1918 SimplerControlCommand.ControlHigh <> state rec
+R1929:1932 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1923:1928 SimplerControlCommand.ControlHigh <> action ind
+R1938:1941 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1933:1937 SimplerControlCommand.ControlHigh <> state rec
+binder 1972:1972 <> s:12
+binder 1974:1974 <> r:13
+R1991:1998 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R1981:1986 SimplerControlCommand.ControlHigh <> admits def
+R1988:1988 SimplerControlCommand.ControlHigh <> s:12 var
+R1990:1990 SimplerControlCommand.ControlHigh <> r:13 var
+R1999:2002 SimplerControlCommand.ControlHigh <> step:10 ind
+R2019:2022 SimplerControlCommand.ControlHigh <> mkCm constr
+R2027:2036 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R2038:2038 SimplerControlCommand.ControlHigh <> s:12 var
+R2041:2045 Corelib.Init.Datatypes <> false constr
+R2007:2013 SimplerControlCommand.ControlHigh <> A_admit constr
+R2015:2015 SimplerControlCommand.ControlHigh <> r:13 var
+R2004:2004 SimplerControlCommand.ControlHigh <> s:12 var
+binder 2078:2078 <> s:14
+binder 2080:2080 <> r:15
+R2099:2106 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2087:2088 Corelib.Init.Logic <> ::type_scope:'~'_x not
+R2089:2094 SimplerControlCommand.ControlHigh <> admits def
+R2096:2096 SimplerControlCommand.ControlHigh <> s:14 var
+R2098:2098 SimplerControlCommand.ControlHigh <> r:15 var
+R2107:2110 SimplerControlCommand.ControlHigh <> step:10 ind
+R2126:2126 SimplerControlCommand.ControlHigh <> s:14 var
+R2115:2121 SimplerControlCommand.ControlHigh <> A_admit constr
+R2123:2123 SimplerControlCommand.ControlHigh <> r:15 var
+R2112:2112 SimplerControlCommand.ControlHigh <> s:14 var
+binder 2154:2154 <> s:16
+binder 2156:2156 <> d:17
+R2176:2183 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2172:2174 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R2163:2169 SimplerControlCommand.ControlHigh <> m_state proj
+R2171:2171 SimplerControlCommand.ControlHigh <> s:16 var
+R2184:2187 SimplerControlCommand.ControlHigh <> step:10 ind
+R2202:2202 SimplerControlCommand.ControlHigh <> s:16 var
+R2192:2197 SimplerControlCommand.ControlHigh <> A_wait constr
+R2199:2199 SimplerControlCommand.ControlHigh <> d:17 var
+R2189:2189 SimplerControlCommand.ControlHigh <> s:16 var
+binder 2233:2233 <> s:18
+binder 2235:2235 <> d:19
+R2256:2263 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2251:2254 Corelib.Init.Logic <> ::type_scope:x_'<>'_x not
+R2242:2248 SimplerControlCommand.ControlHigh <> m_state proj
+R2250:2250 SimplerControlCommand.ControlHigh <> s:18 var
+R2269:2276 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2265:2267 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R2264:2264 SimplerControlCommand.ControlHigh <> d:19 var
+R2277:2280 SimplerControlCommand.ControlHigh <> step:10 ind
+R2296:2299 SimplerControlCommand.ControlHigh <> mkCm constr
+R2304:2313 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R2315:2315 SimplerControlCommand.ControlHigh <> s:18 var
+R2319:2327 SimplerControlCommand.ControlHigh <> m_pending proj
+R2329:2329 SimplerControlCommand.ControlHigh <> s:18 var
+R2285:2290 SimplerControlCommand.ControlHigh <> A_wait constr
+R2292:2292 SimplerControlCommand.ControlHigh <> d:19 var
+R2282:2282 SimplerControlCommand.ControlHigh <> s:18 var
+binder 2359:2359 <> s:20
+binder 2361:2361 <> d:21
+R2382:2389 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2377:2380 Corelib.Init.Logic <> ::type_scope:x_'<>'_x not
+R2368:2374 SimplerControlCommand.ControlHigh <> m_state proj
+R2376:2376 SimplerControlCommand.ControlHigh <> s:20 var
+R2396:2403 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2391:2394 Corelib.Init.Logic <> ::type_scope:x_'<>'_x not
+R2390:2390 SimplerControlCommand.ControlHigh <> d:21 var
+R2404:2407 SimplerControlCommand.ControlHigh <> step:10 ind
+R2422:2422 SimplerControlCommand.ControlHigh <> s:20 var
+R2412:2417 SimplerControlCommand.ControlHigh <> A_wait constr
+R2419:2419 SimplerControlCommand.ControlHigh <> d:21 var
+R2409:2409 SimplerControlCommand.ControlHigh <> s:20 var
+binder 2445:2445 <> s:22
+binder 2447:2447 <> e:23
+R2467:2474 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2463:2465 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R2454:2460 SimplerControlCommand.ControlHigh <> m_state proj
+R2462:2462 SimplerControlCommand.ControlHigh <> s:22 var
+R2475:2478 SimplerControlCommand.ControlHigh <> step:10 ind
+R2494:2497 SimplerControlCommand.ControlHigh <> mkCm constr
+R2502:2511 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R2513:2513 SimplerControlCommand.ControlHigh <> s:22 var
+R2517:2525 SimplerControlCommand.ControlHigh <> m_pending proj
+R2527:2527 SimplerControlCommand.ControlHigh <> s:22 var
+R2483:2488 SimplerControlCommand.ControlHigh <> A_done constr
+R2490:2490 SimplerControlCommand.ControlHigh <> e:23 var
+R2480:2480 SimplerControlCommand.ControlHigh <> s:22 var
+binder 2554:2554 <> s:24
+R2561:2564 SimplerControlCommand.ControlHigh <> step:10 ind
+R2578:2581 SimplerControlCommand.ControlHigh <> mkCm constr
+R2584:2590 SimplerControlCommand.ControlHigh <> m_state proj
+R2592:2592 SimplerControlCommand.ControlHigh <> s:24 var
+R2595:2598 Corelib.Init.Datatypes <> true constr
+R2601:2609 SimplerControlCommand.ControlHigh <> m_pending proj
+R2611:2611 SimplerControlCommand.ControlHigh <> s:24 var
+R2568:2575 SimplerControlCommand.ControlHigh <> A_poison constr
+R2566:2566 SimplerControlCommand.ControlHigh <> s:24 var
+scheme 1907:1910 <> step_ind
+scheme 1907:1910 <> step_sind
+prf 2623:2639 <> step_preserves_wf
+binder 2650:2650 <> s:25
+binder 2652:2652 <> a:26
+binder 2654:2655 <> s':27
+R2664:2667 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2660:2661 SimplerControlCommand.ControlHigh <> wf def
+R2663:2663 SimplerControlCommand.ControlHigh <> s:25 var
+R2679:2682 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2668:2671 SimplerControlCommand.ControlHigh <> step ind
+R2673:2673 SimplerControlCommand.ControlHigh <> s:25 var
+R2675:2675 SimplerControlCommand.ControlHigh <> a:26 var
+R2677:2678 SimplerControlCommand.ControlHigh <> s':27 var
+R2683:2684 SimplerControlCommand.ControlHigh <> wf def
+R2686:2687 SimplerControlCommand.ControlHigh <> s':27 var
+R2726:2727 SimplerControlCommand.ControlHigh <> wf def
+prf 2947:2974 <> poisoned_admits_only_cleanup
+binder 2985:2985 <> s:28
+binder 2987:2987 <> r:29
+R3002:3007 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2992:2997 SimplerControlCommand.ControlHigh <> admits def
+R2999:2999 SimplerControlCommand.ControlHigh <> s:28 var
+R3001:3001 SimplerControlCommand.ControlHigh <> r:29 var
+R3027:3032 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R3020:3022 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3008:3017 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R3019:3019 SimplerControlCommand.ControlHigh <> s:28 var
+R3023:3026 Corelib.Init.Datatypes <> true constr
+R3046:3049 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R3042:3044 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3033:3039 SimplerControlCommand.ControlHigh <> m_state proj
+R3041:3041 SimplerControlCommand.ControlHigh <> s:28 var
+R3069:3072 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R3061:3063 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3050:3058 SimplerControlCommand.ControlHigh <> m_pending proj
+R3060:3060 SimplerControlCommand.ControlHigh <> s:28 var
+R3064:3068 Corelib.Init.Datatypes <> false constr
+R3074:3076 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3073:3073 SimplerControlCommand.ControlHigh <> r:29 var
+R3077:3080 Corelib.Init.Datatypes <> true constr
+R3120:3125 SimplerControlCommand.ControlHigh <> admits def
+prf 3484:3496 <> wait_done_iff
+binder 3507:3507 <> s:30
+binder 3509:3509 <> d:31
+binder 3511:3512 <> s':32
+R3537:3542 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R3517:3520 SimplerControlCommand.ControlHigh <> step ind
+R3522:3522 SimplerControlCommand.ControlHigh <> s:30 var
+R3525:3530 SimplerControlCommand.ControlHigh <> A_wait constr
+R3532:3532 SimplerControlCommand.ControlHigh <> d:31 var
+R3535:3536 SimplerControlCommand.ControlHigh <> s':32 var
+R3556:3559 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R3552:3554 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3543:3549 SimplerControlCommand.ControlHigh <> m_state proj
+R3551:3551 SimplerControlCommand.ControlHigh <> s:30 var
+R3562:3564 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3560:3561 SimplerControlCommand.ControlHigh <> s':32 var
+R3565:3565 SimplerControlCommand.ControlHigh <> s:30 var
+prf 3742:3757 <> done_writes_idle
+binder 3768:3768 <> s:33
+binder 3770:3770 <> e:34
+binder 3772:3773 <> s':35
+R3798:3803 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R3778:3781 SimplerControlCommand.ControlHigh <> step ind
+R3783:3783 SimplerControlCommand.ControlHigh <> s:33 var
+R3786:3791 SimplerControlCommand.ControlHigh <> A_done constr
+R3793:3793 SimplerControlCommand.ControlHigh <> e:34 var
+R3796:3797 SimplerControlCommand.ControlHigh <> s':35 var
+R3814:3816 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R3804:3810 SimplerControlCommand.ControlHigh <> m_state proj
+R3812:3813 SimplerControlCommand.ControlHigh <> s':35 var
+prf 3982:3996 <> poison_monotone
+binder 4007:4007 <> s:36
+binder 4009:4009 <> a:37
+binder 4011:4012 <> s':38
+R4028:4033 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R4017:4020 SimplerControlCommand.ControlHigh <> step ind
+R4022:4022 SimplerControlCommand.ControlHigh <> s:36 var
+R4024:4024 SimplerControlCommand.ControlHigh <> a:37 var
+R4026:4027 SimplerControlCommand.ControlHigh <> s':38 var
+R4053:4058 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R4046:4048 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R4034:4043 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R4045:4045 SimplerControlCommand.ControlHigh <> s:36 var
+R4049:4052 Corelib.Init.Datatypes <> true constr
+R4072:4074 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R4059:4068 SimplerControlCommand.ControlHigh <> m_poisoned proj
+R4070:4071 SimplerControlCommand.ControlHigh <> s':38 var
+R4075:4078 Corelib.Init.Datatypes <> true constr
+prf 4307:4325 <> pending_refuses_all
+binder 4336:4336 <> s:39
+binder 4338:4338 <> r:40
+binder 4340:4341 <> s':41
+R4367:4372 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R4346:4349 SimplerControlCommand.ControlHigh <> step ind
+R4351:4351 SimplerControlCommand.ControlHigh <> s:39 var
+R4354:4360 SimplerControlCommand.ControlHigh <> A_admit constr
+R4362:4362 SimplerControlCommand.ControlHigh <> r:40 var
+R4365:4366 SimplerControlCommand.ControlHigh <> s':41 var
+R4391:4396 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R4384:4386 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R4373:4381 SimplerControlCommand.ControlHigh <> m_pending proj
+R4383:4383 SimplerControlCommand.ControlHigh <> s:39 var
+R4387:4390 Corelib.Init.Datatypes <> true constr
+R4399:4401 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R4397:4398 SimplerControlCommand.ControlHigh <> s':41 var
+R4402:4402 SimplerControlCommand.ControlHigh <> s:39 var
+R4655:4660 SimplerControlCommand.ControlHigh <> admits def

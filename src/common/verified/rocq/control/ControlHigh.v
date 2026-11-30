@@ -86,7 +86,7 @@ Proof.
   - cbn in Hnp; rewrite Hpois in Hnp; discriminate.
   - cbn in *; rewrite Hpois in Hnp; discriminate.
   - repeat split; assumption.
-Admitted.
+Qed.
 
 (* 2. The wait classification is exhaustive and disjoint on the DONE
    state: DONE is decided by the state alone. *)
