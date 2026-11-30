@@ -68,10 +68,12 @@ macro(hierarchical_case src)
     simpler_ut_plain_case(${src}
         SOURCES ${SIMPLER_SRC}/common/log/unified_log_host.cpp
         OBJS hierarchical_objs LABEL no_hardware ${ARGN})
+    string(REGEX REPLACE "\\.cpp$" "" _hierarchical_case_name "${src}")
     if(UNIX AND NOT APPLE)
-        string(REGEX REPLACE "\\.cpp$" "" _hierarchical_case_name "${src}")
         target_link_libraries(${_hierarchical_case_name} PRIVATE rt)
     endif()
+    include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+    simpler_link_verified_common_host(${_hierarchical_case_name} sim)
 endmacro()
 
 # Brings its own host-span capture adapter, so it takes no default one.
@@ -79,6 +81,8 @@ simpler_ut_plain_case(test_scheduler.cpp OBJS hierarchical_objs LABEL no_hardwar
 if(UNIX AND NOT APPLE)
     target_link_libraries(test_scheduler PRIVATE rt)
 endif()
+include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+simpler_link_verified_common_host(test_scheduler sim)
 
 # Exercise ChipWorker's actual dlopen/dlsym admission before a sentinel factory,
 # then the four built sim runtimes through the unchanged public kernel ABI.
@@ -86,6 +90,8 @@ endif()
 # host runtime, and ChipWorker binds the process's device-fault monitor into
 # every host runtime it loads. Binding is mandatory, so a stand-in that did
 # not export the binder would be rejected exactly as a stale build is.
+include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+
 add_library(pipeline_contract_runtime SHARED
     ${CMAKE_SOURCE_DIR}/support/pipeline_contract_runtime.cpp
     ${SIMPLER_SRC}/common/platform/shared/host/device_fault_monitor_binding.cpp

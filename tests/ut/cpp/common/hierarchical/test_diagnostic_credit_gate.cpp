@@ -179,13 +179,13 @@ TEST(CreditCallGateTest, AnOpenGateAdmitsAndHandsOutItsTargets) {
         EXPECT_EQ(call.entries().generation(call.entries().ctx), 7u);
     }
     EXPECT_EQ(GateFixture::generation_calls.load(), 1);
-    EXPECT_EQ(fx.gate.calls_in_flight, 0u) << "an admitted call did not release its lease";
+    EXPECT_EQ(fx.gate.core.calls, 0u) << "an admitted call did not release its lease";
 }
 
 TEST(CreditCallGateTest, ADetachedGateRefusesAndHandsOutNothing) {
     GateFixture fx;
     ASSERT_EQ(close_credit_gate(fx.gate), CloseOutcome::Owner);
-    EXPECT_EQ(fx.gate.state, GateState::Detached);
+    EXPECT_EQ(fx.gate.core.state, 2u);
 
     CreditCall call(fx.gate, Admit::Ordinary);
     EXPECT_FALSE(static_cast<bool>(call)) << "a detached gate admitted a call";
@@ -222,7 +222,7 @@ TEST(CreditCallGateTest, CloseCancelsBeforeItDrainsAndWaitsForTheCallInFlight) {
     // Close returned, so the drain completed, so the waiter's destructor ran —
     // in extension code, strictly after the target returned.
     EXPECT_TRUE(returned.load(std::memory_order_acquire)) << "close detached while a call was still in flight";
-    EXPECT_EQ(fx.gate.calls_in_flight, 0u);
+    EXPECT_EQ(fx.gate.core.calls, 0u);
     EXPECT_EQ(GateFixture::cancel_calls.load(), 1) << "close drained without cancelling first";
     waiter.join();
 }
@@ -250,7 +250,7 @@ TEST(CreditCallGateTest, OnlyOneThreadOwnsTeardownAndTheRestJoinIt) {
     EXPECT_EQ(already.load(), kClosers - 1);
     // Every follower returned only once detaching was a fact, so "close
     // returned" means "detached" for all of them.
-    EXPECT_EQ(fx.gate.state, GateState::Detached);
+    EXPECT_EQ(fx.gate.core.state, 2u);
     EXPECT_EQ(GateFixture::cancel_calls.load(), 1) << "the privileged cancel ran more than once";
 }
 

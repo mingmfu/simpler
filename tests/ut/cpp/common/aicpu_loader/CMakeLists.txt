@@ -27,6 +27,8 @@ foreach(arch a2a3 a5)
         ${SIMPLER_SRC}/${arch}/runtime)
     target_compile_options(${module} PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections)
     target_link_libraries(${module} PRIVATE ${CMAKE_DL_LIBS})
+    include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+    simpler_link_verified_common(${module} sim)
     if(APPLE)
         target_link_options(${module} PRIVATE -Wl,-dead_strip
             -Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/support/tmr_registration_module.exports)

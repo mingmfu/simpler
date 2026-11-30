@@ -31,8 +31,8 @@ function(_simpler_link_verus_component target mode name core_file ffi_file)
         get_filename_component(crate "${core_file}" NAME_WE)
         set(core_src "${vdir}/${core_file}")
         set(ffi_src "${vdir}/${ffi_file}")
-        set(rlib "${CMAKE_CURRENT_BINARY_DIR}/lib${name}_${mode}.rlib")
-        set(archive "${CMAKE_CURRENT_BINARY_DIR}/lib${lib}.a")
+        set(rlib "${CMAKE_BINARY_DIR}/lib${name}_${mode}.rlib")
+        set(archive "${CMAKE_BINARY_DIR}/lib${lib}.a")
 
         # sim/host: the host archive. The onboard target would need the same
         # body cross-compiled for the AICPU's Linux ABI, which additionally
@@ -53,7 +53,7 @@ function(_simpler_link_verus_component target mode name core_file ffi_file)
         add_custom_target(${lib} DEPENDS "${archive}")
     endif()
     add_dependencies(${target} ${lib})
-    target_link_libraries(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lib${lib}.a")
+    target_link_libraries(${target} PRIVATE "${CMAKE_BINARY_DIR}/lib${lib}.a")
 endfunction()
 
 # The Verus-verified completion gate (replaces the C++ implementation in
