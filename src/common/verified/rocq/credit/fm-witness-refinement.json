@@ -21,8 +21,8 @@
   "source_files": [
     "CreditHigh.v",
     "CreditLow.v",
-    "CreditExtract.v",
-    "credit_oracle_main.ml"
+    "Extract.v",
+    "oracle_main.ml"
   ],
   "compile_order": [
     "CreditHigh.v",
