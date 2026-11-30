@@ -113,3 +113,13 @@ src/common/verified/rocq/group/*.cmx
 src/common/verified/rocq/group/*.o
 src/common/verified/rocq/group/group_low.*
 src/common/verified/rocq/group/.lia.cache
+src/common/verified/rocq/ring/*.vo
+src/common/verified/rocq/ring/*.vos
+src/common/verified/rocq/ring/*.vok
+src/common/verified/rocq/ring/*.glob
+src/common/verified/rocq/ring/.*.aux
+src/common/verified/rocq/ring/*.cmi
+src/common/verified/rocq/ring/*.cmx
+src/common/verified/rocq/ring/*.o
+src/common/verified/rocq/ring/ring_low.*
+src/common/verified/rocq/ring/.lia.cache
