@@ -1,0 +1,44 @@
+{
+  "namespace": "SimplerLifecycle",
+  "modules": [
+    "FatalHigh",
+    "FatalLow",
+    "RssHigh",
+    "RssLow"
+  ],
+  "theorems": [
+    "FatalHigh.step_preserves_wf",
+    "FatalHigh.completed_implies_fatal",
+    "FatalHigh.exchange_first_iff",
+    "FatalHigh.first_elected_at_most_once",
+    "FatalHigh.complete_requires_fatal",
+    "FatalHigh.rearm_disarms",
+    "FatalLow.low_step_correspondence",
+    "FatalLow.low_step_preserves_wf",
+    "FatalLow.low_completed_implies_fatal",
+    "FatalLow.low_first_at_most_once",
+    "RssHigh.pinned_refuses_growth",
+    "RssHigh.failed_free_pins",
+    "RssHigh.successful_free_released",
+    "RssHigh.absent_free_is_noop",
+    "RssHigh.abandon_forgets",
+    "RssLow.low_step_correspondence",
+    "RssLow.low_pinned_refuses_growth",
+    "RssLow.low_failed_free_pins",
+    "RssLow.low_successful_free_releases"
+  ],
+  "source_files": [
+    "FatalHigh.v",
+    "FatalLow.v",
+    "RssHigh.v",
+    "RssLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "FatalHigh.v",
+    "FatalLow.v",
+    "RssHigh.v",
+    "RssLow.v"
+  ]
+}

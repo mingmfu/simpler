@@ -81,13 +81,23 @@ function(simpler_link_completion_mailbox target mode)
         completion_mailbox_core.rs completion_mailbox_ffi.rs)
 endfunction()
 
+# The Verus-verified lifecycle decisions: the fatal-shutdown latch
+# (src/common/utils/fatal_shutdown_latch.h) and RetainedSchedulerStorage
+# (src/common/utils/retained_scheduler_storage.h).
+function(simpler_link_lifecycle_core target mode)
+    _simpler_link_verus_component(${target} ${mode} lifecycle
+        lifecycle_core.rs lifecycle_ffi.rs)
+endfunction()
+
 # Wire the verified components into an AICPU kernel target.
 function(simpler_link_verified_common target mode)
     simpler_link_completion_gate(${target} ${mode})
     simpler_link_completion_mailbox(${target} ${mode})
+    simpler_link_lifecycle_core(${target} ${mode})
 endfunction()
 
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
+    simpler_link_lifecycle_core(${target} ${mode})
 endfunction()

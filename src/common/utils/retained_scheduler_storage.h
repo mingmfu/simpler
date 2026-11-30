@@ -60,6 +60,15 @@
  * `device_alloc(bytes)` returns the raw block or nullptr; `device_free(ptr)`
  * takes a raw block and returns 0 on success.
  */
+// Verified decision core (src/common/verified/lifecycle_core.rs, verus
+// --no-cheating: 7 verified, 0 errors): the fit/growth/free-outcome
+// decisions of the retained block pair. The block bookkeeping itself stays
+// below (single-threaded per pipeline slot); every decision it makes is the
+// verified FFI function.
+extern "C" bool simpler_retained_fits(uint64_t capacity, uint64_t bytes, uint64_t alignment);
+extern "C" bool simpler_retained_growth_admitted(bool held_after_failed_release);
+extern "C" bool simpler_retained_free_outcome(int32_t rc);
+
 class RetainedSchedulerStorage {
 public:
     enum class Status : uint32_t {
@@ -97,7 +106,7 @@ public:
         }
         const size_t raw_bytes = bytes + alignment - 1;
 
-        if (!fits(host_addr_, host_capacity_, bytes, alignment)) {
+        if (!simpler_retained_fits(host_capacity_, bytes, alignment)) {
             std::unique_ptr<std::byte[]> storage(new (std::nothrow) std::byte[raw_bytes]);
             if (storage == nullptr) return Status::HostUnavailable;
             host_addr_ = align_up(storage.get(), alignment);
@@ -112,7 +121,7 @@ public:
 
     bool covers_device(size_t bytes, size_t alignment) const {
         return bytes != 0 && alignment != 0 && (alignment & (alignment - 1)) == 0 &&
-               fits(device_addr_, device_capacity_, bytes, alignment);
+               simpler_retained_fits(device_capacity_, bytes, alignment);
     }
 
     // Onboard binds build their initialization data in slot-local host memory.
@@ -125,14 +134,14 @@ public:
         if (bytes == 0 || alignment == 0 || (alignment & (alignment - 1)) != 0 || bytes > SIZE_MAX - (alignment - 1))
             return Status::InvalidRequest;
         if (!covers_device(bytes, alignment)) {
-            if (failed_release_ != nullptr) return Status::GrowthRefused;
+            if (!simpler_retained_growth_admitted(failed_release_ != nullptr)) return Status::GrowthRefused;
             void *allocation = device_alloc(bytes + alignment - 1);
             if (allocation == nullptr) return Status::DeviceUnavailable;
             void *previous = device_allocation_;
             device_allocation_ = allocation;
             device_addr_ = align_up(allocation, alignment);
             device_capacity_ = bytes;
-            if (previous != nullptr && device_free(previous) != 0) {
+            if (previous != nullptr && simpler_retained_free_outcome(device_free(previous))) {
                 failed_release_ = previous;
             }
         }
@@ -155,7 +164,7 @@ public:
         for (void *allocation : {device_allocation_, failed_release_}) {
             if (allocation == nullptr) continue;
             const int rc = device_free(allocation);
-            if (rc != 0 && first_error == 0) first_error = rc;
+            if (simpler_retained_free_outcome(rc) && first_error == 0) first_error = rc;
         }
         forget();
         return first_error;
@@ -169,7 +178,7 @@ public:
         for (void **allocation : {&device_allocation_, &failed_release_}) {
             if (*allocation == nullptr) continue;
             const int rc = device_free(*allocation);
-            if (rc == 0) {
+            if (!simpler_retained_free_outcome(rc)) {
                 *allocation = nullptr;
             } else if (first_error == 0) {
                 first_error = rc;
