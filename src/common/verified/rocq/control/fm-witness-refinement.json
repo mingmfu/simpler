@@ -1,0 +1,28 @@
+{
+  "namespace": "SimplerControlCommand",
+  "modules": [
+    "ControlHigh",
+    "ControlLow"
+  ],
+  "theorems": [
+    "ControlHigh.step_preserves_wf",
+    "ControlHigh.poisoned_admits_only_cleanup",
+    "ControlHigh.wait_done_iff",
+    "ControlHigh.done_writes_idle",
+    "ControlHigh.poison_monotone",
+    "ControlHigh.pending_refuses_all",
+    "ControlLow.low_admits_spec",
+    "ControlLow.low_step_correspondence",
+    "ControlLow.low_step_preserves_wf"
+  ],
+  "source_files": [
+    "ControlHigh.v",
+    "ControlLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "ControlHigh.v",
+    "ControlLow.v"
+  ]
+}
