@@ -1,0 +1,40 @@
+{
+  "namespace": "SimplerCompletionGate",
+  "modules": [
+    "High",
+    "Low"
+  ],
+  "theorems": [
+    "High.stage_monotone",
+    "High.elect_success_iff",
+    "High.publish_success_iff",
+    "High.claim_success_iff",
+    "High.elect_success_at_most_once",
+    "High.publish_success_at_most_once",
+    "High.claim_success_at_most_once",
+    "High.claim_success_implies_published_stage",
+    "High.elect_success_implies_round_full",
+    "Low.low_step_correspondence",
+    "Low.low_elect_at_most_once",
+    "Low.low_publish_at_most_once",
+    "Low.low_claim_at_most_once"
+  ],
+  "source_files": [
+    "High.v",
+    "Low.v"
+  ],
+  "compile_order": [
+    "High.v",
+    "Low.v"
+  ],
+  "step_refinement": {
+    "theorem": "Low.low_step_correspondence",
+    "state": "High.state",
+    "action": "High.action",
+    "high_step": "High.step",
+    "low_step": "Low.low_step",
+    "encode_state": "Low.encode_state",
+    "encode_action": "Low.encode_action",
+    "encode_result": "Low.encode_result"
+  }
+}

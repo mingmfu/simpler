@@ -1,0 +1,99 @@
+# src/common 并发验证 Issue 总表
+
+- 仓库：`mingmfu/simpler`，分支 `common-verus-l4`，基线 revision `fab72f30044459392475f2c4bc0038ec4495ad05`
+- 方法：fm-witness L4（preflight / proof_audit / design / check 真跑）+ Verus `--no-cheating` 全验证重写 + Rocq 9.2 High/Low 精化证明（Print Assumptions 全部 Closed under the global context）
+- 复核标准：所有 bug 以**完整调用链可达性**为准；反例必须沿调用链追到入口线程与生命周期窗口后才列确认。本表如实区分「主线程复核确认」「子任务复核+主线程抽查」「不可达/设计自认观察项」。
+
+## 0. 状态总览
+
+| 类别 | 计数 |
+|---|---|
+| 确认可达缺陷（主线程复核） | 2（B1、B2） |
+| 可达、上游注释已自认的设计取舍（低危） | 2（B3、B4） |
+| 条件性/鲁棒性缺口（依赖平台约定，当前不可达） | 2（C2、C3） |
+| info 级观察（不可达/已双重兜底/防御建议） | 4（C1、C4、C5、C6） |
+| 已复核安全（reviewed-safe，含锁序复核） | 6 项（见 §4） |
+| 确认的 use-after-free / double-free / 数据竞争 | 0 |
+
+> worker/ 与 host_build_graph/ 的三个核心并发协议（CreditCallGate 关闭、AICoreCompletionMailbox MPSC、ThreadCompletionGate rendezvous）经 design（全部 DESIGN_READY）与 check（控制模型均 NO_VIOLATION_IN_MODEL + 变异体捕获反例验证判别力）后**无当前可达缺陷**——该代码此前经过重度并发加固。下表 hierarchical/platform_comm 侧缺陷来自分布式层的控制面与端点生命周期。
+
+## 1. 确认可达缺陷（主线程沿调用链复核）
+
+### B1（低）detached DNS 线程泄漏 — attach 超时路径
+
+- **调用链**：`worker.cpp:177(add_remote_l3_socket)` → `remote_endpoint.cpp:391→259(connect_tcp_socket)` → `:137-164 resolve_tcp_addresses_with_timeout` → **`:148 .detach()`**
+- **问题**：getaddrinfo 无内建超时，用 detached 线程旁路超时。`future.wait_for(remaining)` 超时（`:151-152`）后调用方抛异常，但 detached 线程继续存活（可能挂起数分钟）；反复 attach 失败会累积泄漏线程。线程体只触自身 promise（无 UAF），纯资源泄漏。
+- **触发条件**：attach 时限内 getaddrinfo 未返回（DNS 挂起），可达。
+- **修复建议**：保留 joinable 句柄由 transport 析构回收；或改 `getaddrinfo_a`/线程池；至少在 detach 前记录告警。
+- **复核证据**：主线程亲读 `remote_endpoint.cpp:125-164` 确认 detach + 超时抛出路径；证据级别 L1+L3（hierarchical 端点协议 design/check 基线模型见 fm-reports/sub-hierarchical-comm.md §2.3-2.5）。
+
+### B2（中低）控制命令默认无限期 + 持 `mailbox_mu_` 自旋拖住整个调度循环 — 队头阻塞
+
+- **调用链**：`worker.h:139-141(control_alloc_domain)` → `worker_manager.h:728/:772(run_control_command 默认 timeout_s=-1.0)` → `worker_manager.cpp:1863-1905 run_control_command/wait_control_done`（`:1873` timeout<0 → deadline=steady_clock::max()；自旋 `:1880-1905` 持 `mailbox_mu_`，由 `:1917` 等 control_* 的 `lock_guard` 施加）↔ `worker_manager.cpp:1132 submit_progress` 争同一 `mailbox_mu_`。
+- **关键证据**：**上游代码注释自认**——`worker_manager.cpp:1119-1131`："run_control_command holds this same mutex while it blocks on the child, **with no deadline by default**. So while a control command is outstanding on any one endpoint, **no endpoint makes progress and loop_mu_ stays held** — and Orchestrator shares loop_mu_ with allocator compaction."
+- **影响**：参与方缺席的域分配 collective 期间（child 活着但卡在 barrier），该 endpoint 的一切 dispatch/poll 停摆，`loop_mu_` 被占，压实的调度循环整体队头阻塞。非死锁：child 死亡由 10ms liveness 轮询（`:1890-1903`）发现并毒化恢复；child 卡住时长由 child 侧超时界定（sim 平台 `SIM_COMM_TIMEOUT_SECONDS` 有界；onboard HCCL 路径本次未核实）。
+- **修复建议**：控制面给默认有界 timeout；或将控制命令移出 `mailbox_mu_`（独立控制道）；调度侧对 `progress_command_active_` 走非阻塞重试。
+- **复核证据**：主线程亲读 `:1855-1929` 与 `:1115-1144`；默认值 `timeout_s = -1.0` 于 `worker_manager.h:772` 确认；severity 定为中低（可用性，非数据安全）。
+
+## 2. 可达、上游注释自认的设计取舍（低）
+
+### B3（低）MPI group rendezvous 超时 → 远端孤儿执行
+
+- 位置：`remote_endpoint.cpp:1032-1060`（waiter 超时 `++group_departed_` 抛出）+ `:1013-1029`（leader 仍发布含该 rank 帧的 PER_RANK envelope）；`RemoteL3Endpoint` 未覆写 `request_peer_cancel`（remote_endpoint.h:199-266，基类默认 no-op，worker_manager.h:579）。
+- 影响：某 rank 超时退出批而其余 rank 成批执行 → 远端执行了 L4 已判失败的成员（浪费算力，应答被弃）。`remote_endpoint.cpp:970-973` 注释自认此取舍。
+- 修复建议：为 Remote 端点实现 `request_peer_cancel`（向 dispatcher 发 CONTROL/abort）；至少文档标注。
+- 复核：子任务沿链复核 + 主线程抽查锚点。
+
+### B4（低）close() 对 MPI-group 端点 teardown 最长阻塞 `runtime_timeout_s`
+
+- 位置：`worker.cpp:307-314` → `worker_manager.cpp:1745-1757` → `remote_endpoint.cpp:1103-1110`（析构 set `progress_stop_` 后 join parked progress 线程）。
+- 影响：停机时有 group 批在途时，parked 交换须等自身 rendezvous deadline 才退出（停机延迟，非死锁）。
+- 修复建议：stop 时对 channel 调 `mark_terminal`+wake（remote_endpoint.cpp:785-793 已有该机制）让 parked 交换快速失败。
+- 复核：同上。
+
+## 3. 条件性缺口（依赖平台约定，当前不可达）与 info 观察项
+
+> 本节为 worker/host_build_graph 域（子任务 fm-reports/sub-worker-hbg.md §3，全部经调用链复核）。
+
+| # | 描述 | 严重 | 状态与建议 |
+|---|---|---|---|
+| C2 | AICPU `run()` 线程索引越界早退跳过 `completion_gate_` arrive（aicpu_executor.cpp:231-237 return -1 不 arrive :424）→ 该轮 `cleanup_ready_` 永不发布、deinit 不跑。**当前不可达**：kernel server 每次 invocation 经 initializer 无条件 begin+reset（kernel.cpp:155-170 + native_invocation_entry.h:33-34）兜底。正确性悬于「每次 invocation 必执行 reset」平台约定 | low（条件性） | 早退处补 LOG/主动 reset_entry_state（幂等） |
+| C3 | `AicpuExecutor::init` 领导者屏障 `while (hs_arrived_ < nthreads) {}`（aicpu_executor.cpp:207）无 `init_failed_` 逃生。**当前不可达**（进入者均已过越界校验、屏障前失败均先 return）；若平台破坏「恰好 nthreads 进 init」约定则自旋至 op-execute 超时 | low（鲁棒性） | 自旋中加一行 `if (init_failed_.load(acquire)) return -1;` |
+| C1 | `Admit::Cancel` 为死代码：credit_call_gate.h:59 定义、:76 是唯一豁免通道，但全仓库仅 `Admit::Ordinary` 调用 | info | 为 Cancel 路径补单测或在头文件注明 |
+| C4 | `complete_slot_task` 弃单不清 slab count（scheduler_completion.cpp:129/:158 早退先于 :138 清零）；同轮复用不可达 + 跨轮 post_handshake_init 清零（scheduler_cold_path.cpp:1115-1121）**双层兜底** | info | 可将清零提前为防御，或维持现状 |
+| C5 | Mailbox 同 token「CONDITION 先于 NORMAL_DONE」全序依赖 `on_subtask_complete` 的 acq_rel fetch_add + head CAS 票号全序（async_wait.h:241-246 静态论证）。**当前成立**；若后端将 fetch_add 降为 relaxed 则迟到 CONDITION → 消费者误判 NotDeferred inline-complete + materialize 永不完成 entry → 挂起至调度超时 | info（标注脆弱依赖） | 在 on_subtask_complete 加注释钉死 acq_rel 依赖；该排序违约已列为 Rocq High 谓词候选（见 sub-worker-hbg.md §5 P2） |
+| C6 | try_pop gap 语义下 P 线程忙轮询空转（生产者 B 已 publish 而 A 未 publish 时 has_pending 仍 true → 每轮空 drain）。正确性无虞 | info | 已有 mpsc_skipped_count 诊断；可加 gap 观测计数 |
+
+## 4. reviewed-safe（修改时不得破坏的已验证性质）
+
+| 性质 | 验证方式 | 锚点 |
+|---|---|---|
+| `close_credit_gate` 只持 gate mutex（无 lane mutex/collector 锁），drain 前先释放 lane mu → 无持锁等待环 | design P1 + check M2（NO_VIOLATION，digest 72d6d7a8…）+ 静态复核 | credit_call_gate.h:118-141、chip_run_lane.cpp:1164-1213 |
+| owner cancel 自计租约：drain 期间 calls_in_flight 不可能被其他 drain 读零 | design P1 gate_count invariant + 变异体（close 跳 drain → 反例 c91f8e6c…） | credit_call_gate.h:129-136 |
+| `close` 返回 ⟺ Detached（follower 在 settled 上等待） | design P1 detached_facts transfer + check M2 | credit_call_gate.h:122-125/:138-139 |
+| MPSC ring 的容量界与发布门：seq release/acquire 配对、slot 复用先于消费者 tail release、init_empty 清残余 seq | design P2 + check（NO_VIOLATION，digest 7f3f67a9…）+ 内存序静态论证 | aicore_completion_mailbox.h:152-214 |
+| AsyncWaitList 的 busy CAS 锁纪律（变异体锁外访问 → 机械反例 d2ce2807…） | check P2 变异体 | async_wait.h:146-171 |
+| ThreadCompletionGate 的恰一末者/恰一 claim：**已升级为 Verus 全验证 + Rocq 精化**（见 §5） | Verus `--no-cheating` 4 verified + Rocq 13 定理 Closed | src/common/verified/ |
+| 锁序复核（hierarchical 域无反序嵌套）：runs_mu_→run.completion_mu；mailbox_mu_→progress_mu_；admission_mu_→lane_mu_→{mailbox_mu_→progress_mu_} | 子任务手工全链复核 | sub-hierarchical-comm.md §3 锁序行 |
+| MPI group 批 rendezvous 恰一次结算（每 rank 恰收 {Reply∨Error}；Envelope 至多一次蕴含 Leader；BatchReset 仅在 departed=N 或归零后） | design A + check A1-A3（均 NO_VIOLATION，digest f4b2bce6…/b76eafdd…/180fd574…） | remote_endpoint.cpp:935-1085 |
+
+## 5. 本轮形式化验证产物（修改时不得破坏）
+
+- **Verus 全验证核心**：`src/common/verified/completion_gate_verified.rs`（`verus --no-cheating`：4 verified, 0 errors）。恰一末者/恰一发布/恰一认领由三态字节 CAS(0→1→2→3) 前值语义机械保证；计数 fetch_add_wrapping 与物理 i32 一致。
+- **FFI 薄壳**（信任边界，同 C++ 原版指针纪律，无假设 spec）：`src/common/verified/completion_gate_ffi.rs`。
+- **C++ 替换**：`src/common/utils/thread_completion_gate.h` 已转发到验证核心（API 不变，4 个 aicpu_executor 调用点零改动）。
+- **Rocq 精化**：`src/common/verified/rocq/High.v` + `Low.v`（13 个定理全部 `Closed under the global context`，零 Axiom 零 Admitted）；manifest `fm-witness-refinement.json`；证据包见 `fm-reports/evidence/`。
+- **验证契约**（C++ wrapper 侧必须保持，Verus 侧已按此验证）：`publish_ready` 仅由 `arrive` 返回 `is_last==true` 的线程在 `finalize()` 返回后调用；每轮每线程恰一次 arrive；reset 仅在轮次外单线程调用。
+
+## 6. 工具运行总账（防虚报）
+
+| 工具 | 次数 | 结果摘要 |
+|---|---|---|
+| preflight | 4 | 4 域 complete；L4 均曾 BLOCKED_INPUT(REFINEMENT_MANIFEST_REQUIRED)，manifest 落盘后本轮已闭环 |
+| proof_audit | 2 | worker: NO_RUST_SOURCES（C++ 不在扫描面，如实）；hbg: 1 extern_c 信任边界（predicate_verified.rs） |
+| design | 7 | 5×DESIGN_READY + 2 次经迭代修正后 READY（含主线程 2 个协议） |
+| check | 10+ | 控制/协议模型 NO_VIOLATION ×7；变异体 MODEL_COUNTEREXAMPLE ×5（判别力验证）；STATE_LIMIT_REACHED ×1（P1 骨架，开放记录） |
+| Verus --no-cheating | 多轮迭代 | completion_gate 核心 4 verified, 0 errors（FFI 薄壳 verify(false) 未计入 verified） |
+| Rocq 编译+审计 | — | High.vo/Low.vo；9 关键定理 Print Assumptions = Closed under the global context |
+
+未跑/被阻断（如实）：onboard（真硬件）模式构建与 HCCL 路径超时行为核实；`reservation_compare`/`refactor_compare`（无对比交付需求）；L4 证据包 `refactor_prove` 于工作树提交后执行（见 §5）。

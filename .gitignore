@@ -50,3 +50,13 @@ profiling_logs_*/
 _site/
 site/
 .site-theme/
+
+# Verus/Rocq verification build artifacts (sources are in src/common/verified/)
+src/common/verified/rocq/*.vo
+src/common/verified/rocq/*.vos
+src/common/verified/rocq/*.vok
+src/common/verified/rocq/*.glob
+src/common/verified/rocq/.*.aux
+src/common/verified/*.rlib
+src/common/verified/*.a
+src/common/verified/*.o
