@@ -107,7 +107,9 @@
 - **Rocq 精化**：`src/common/verified/rocq/High.v` + `Low.v` + `Extract.v` + `oracle_main.ml`（`refactor_prove`：THEOREMS_CHECKED，**14 个定理全部 closed**、零 Axiom 零 Admitted；提取的 OCaml oracle 随证据包交付）；manifest `fm-witness-refinement.json`（repo 根与 rocq 目录各一份）；证据包 `fm-reports/evidence/fm-witness-refinement-bswq97xm/model`（`refactor_verify`：**integrity-verified**，27 artifacts，evidenceSha256 `cbe85a9ab920bb52491a4682949b062d18dded2c201c10c6405fb73dfdb4944f`）。
 - **验证契约**（C++ wrapper 侧必须保持，Verus 侧已按此验证）：`publish_ready` 仅由 `arrive` 返回 `is_last==true` 的线程在 `finalize()` 返回后调用；每轮每线程恰一次 arrive；reset 仅在轮次外单线程调用。
 
-## 6. 工具运行总账（防虚报）
+## 6. 工具运行总账
+
+**C++ UT 全树扫描（批次七，当前 HEAD）**：全树 `tests/ut/cpp` 构建后逐个运行全部 UT 可执行（约 200 个二进制），仅两处失败：`test_a5_hbg_graph_submit_failure`（4 例）与 `test_device_phase_capture_env_off`（1 例，测试桩无可用时钟源，0 tests passed）。**两处均在基线 fab72f300 的独立 worktree 上复现相同失败**——属上游预存问题，与本项目改动无关；`test_fake_child_kernel.so` 为夹具 bundle 非测试二进制，不计。覆盖已验证组件的 UT（mailbox/credit gate/scheduler retirement/dep_gen_replay/mix_admission/control-copy/graph activation 等）全部通过。pyut 树 37 个收集错误为预存环境缺口（venv 无 torch），与改动无关。（防虚报）
 
 | 工具 | 次数 | 结果摘要 |
 |---|---|---|
