@@ -954,6 +954,20 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange(const std::vector<uint8_t>
     return std::move(responses.front());
 }
 
+// Verified decision core (src/common/verified/group_mailbox_core.rs, verus
+// --no-cheating: 14 verified, 0 errors): the batch join gate, the leader
+// election, the timeout branches, the withdraw/departed teardown decisions
+// and the reply gate of the MPI group rendezvous. The cv/lane/futex
+// protocol, the nested lock order and the frame storage stay here, trusted
+// exactly as before; every decision is the verified FFI function.
+extern "C" uint32_t simpler_group_batch_join(bool batch_active, uint64_t batch_slot, uint64_t task_slot,
+                                             uint64_t frames_len, uint64_t world_size, bool rank_frame_empty);
+extern "C" bool simpler_group_leader_elect(uint64_t arrived_next, uint64_t world_size);
+extern "C" uint32_t simpler_group_timeout_branch(bool done, bool leader_running);
+extern "C" bool simpler_group_withdraw_teardown(uint64_t arrived_after);
+extern "C" bool simpler_group_departed_reset(uint64_t departed_next, uint64_t world_size);
+extern "C" bool simpler_group_reply_pick(uint64_t replies_len, uint64_t world_size, uint64_t target_rank);
+
 std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
     const std::vector<uint8_t> &frame, int32_t target_rank, uint64_t task_slot, int32_t group_size
 ) {
@@ -993,16 +1007,23 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
             group_replies_.clear();
             group_error_ = nullptr;
         }
-        if (group_frames_.size() != static_cast<size_t>(world_size_)) {
+        // Verified gates: dispatched-batch and duplicate-rank refusals, then
+        // the leader election on the incremented arrived count.
+        const uint32_t join_code = simpler_group_batch_join(
+            true, group_task_slot_, static_cast<uint64_t>(task_slot),
+            static_cast<uint64_t>(group_frames_.size()), static_cast<uint64_t>(world_size_),
+            group_frames_[static_cast<size_t>(target_rank)].empty());
+        if (join_code == 3u) {
             throw std::runtime_error("MpiGroupMailboxChannel: group task batch already dispatched for this slot");
         }
-        auto &rank_frame = group_frames_[static_cast<size_t>(target_rank)];
-        if (!rank_frame.empty()) {
+        if (join_code == 4u) {
             throw std::runtime_error("MpiGroupMailboxChannel: duplicate rank in one MPI group task");
         }
+        auto &rank_frame = group_frames_[static_cast<size_t>(target_rank)];
         rank_frame = frame;
         ++group_arrived_;
-        if (group_arrived_ == world_size_) {
+        if (simpler_group_leader_elect(static_cast<uint64_t>(group_arrived_),
+                                        static_cast<uint64_t>(world_size_))) {
             leader = true;
             group_leader_running_ = true;
             frames = std::move(group_frames_);
@@ -1032,13 +1053,14 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
     while (!group_done_) {
         // A timed wait may reacquire the mutex after the leader has completed.
         if (group_cv_.wait_until(lock, deadline) == std::cv_status::timeout && !group_done_) {
-            if (!group_leader_running_) {
+            const uint32_t branch = simpler_group_timeout_branch(false, group_leader_running_);
+            if (branch == 1u) {
                 // No leader formed: withdraw this rank's frame so a later,
                 // correctly-targeted batch starts from a clean slate.
                 auto &rank_frame = group_frames_[static_cast<size_t>(target_rank)];
                 rank_frame.clear();
                 --group_arrived_;
-                if (group_arrived_ == 0) {
+                if (simpler_group_withdraw_teardown(static_cast<uint64_t>(group_arrived_))) {
                     group_active_ = false;
                     group_done_ = false;
                     group_replies_.clear();
@@ -1046,7 +1068,8 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
                 }
             } else {
                 ++group_departed_;
-                if (group_departed_ == world_size_) {
+                if (simpler_group_departed_reset(static_cast<uint64_t>(group_departed_),
+                                                  static_cast<uint64_t>(world_size_))) {
                     group_active_ = false;
                     group_done_ = false;
                     group_frames_.clear();
@@ -1062,7 +1085,9 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
     std::exception_ptr error = group_error_;
     std::vector<uint8_t> reply;
     if (error == nullptr) {
-        if (group_replies_.size() != static_cast<size_t>(world_size_)) {
+        if (!simpler_group_reply_pick(static_cast<uint64_t>(group_replies_.size()),
+                                      static_cast<uint64_t>(world_size_),
+                                      static_cast<uint64_t>(target_rank))) {
             error = std::make_exception_ptr(
                 std::runtime_error("MpiGroupMailboxChannel: MPI group task reply count mismatch")
             );
@@ -1071,7 +1096,8 @@ std::vector<uint8_t> MpiGroupMailboxChannel::exchange_group_task(
         }
     }
     ++group_departed_;
-    if (group_departed_ == world_size_) {
+    if (simpler_group_departed_reset(static_cast<uint64_t>(group_departed_),
+                                      static_cast<uint64_t>(world_size_))) {
         group_active_ = false;
         group_done_ = false;
         group_frames_.clear();

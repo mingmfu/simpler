@@ -1,0 +1,27 @@
+{
+  "namespace": "SimplerGroupMailbox",
+  "modules": [
+    "GroupHigh",
+    "GroupLow"
+  ],
+  "theorems": [
+    "GroupHigh.step_preserves_wf",
+    "GroupHigh.leader_registration_saturates",
+    "GroupHigh.deposit_ends_leader",
+    "GroupHigh.departed_reset_zeroes",
+    "GroupLow.low_step_correspondence",
+    "GroupLow.low_step_preserves_wf",
+    "GroupLow.low_leader_registration_saturates",
+    "GroupLow.low_departed_reset_zeroes"
+  ],
+  "source_files": [
+    "GroupHigh.v",
+    "GroupLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "GroupHigh.v",
+    "GroupLow.v"
+  ]
+}

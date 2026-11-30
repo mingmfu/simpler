@@ -103,3 +103,13 @@ src/common/verified/rocq/fatal/.lia.cache
 src/common/verified/*.rlib
 src/common/verified/*.a
 src/common/verified/*.o
+src/common/verified/rocq/group/*.vo
+src/common/verified/rocq/group/*.vos
+src/common/verified/rocq/group/*.vok
+src/common/verified/rocq/group/*.glob
+src/common/verified/rocq/group/.*.aux
+src/common/verified/rocq/group/*.cmi
+src/common/verified/rocq/group/*.cmx
+src/common/verified/rocq/group/*.o
+src/common/verified/rocq/group/group_low.*
+src/common/verified/rocq/group/.lia.cache
