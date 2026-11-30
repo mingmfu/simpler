@@ -60,3 +60,7 @@ src/common/verified/rocq/.*.aux
 src/common/verified/*.rlib
 src/common/verified/*.a
 src/common/verified/*.o
+
+# fm-witness refinement evidence bundles (locally verifiable archives with
+# compiled .vo/.cmx artifacts; digests are recorded in issue.md)
+fm-reports/evidence/

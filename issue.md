@@ -82,7 +82,7 @@
 - **Verus 全验证核心**：`src/common/verified/completion_gate_verified.rs`（`verus --no-cheating`：4 verified, 0 errors）。恰一末者/恰一发布/恰一认领由三态字节 CAS(0→1→2→3) 前值语义机械保证；计数 fetch_add_wrapping 与物理 i32 一致。
 - **FFI 薄壳**（信任边界，同 C++ 原版指针纪律，无假设 spec）：`src/common/verified/completion_gate_ffi.rs`。
 - **C++ 替换**：`src/common/utils/thread_completion_gate.h` 已转发到验证核心（API 不变，4 个 aicpu_executor 调用点零改动）。
-- **Rocq 精化**：`src/common/verified/rocq/High.v` + `Low.v`（13 个定理全部 `Closed under the global context`，零 Axiom 零 Admitted）；manifest `fm-witness-refinement.json`；证据包见 `fm-reports/evidence/`。
+- **Rocq 精化**：`src/common/verified/rocq/High.v` + `Low.v` + `Extract.v` + `oracle_main.ml`（`refactor_prove`：THEOREMS_CHECKED，**14 个定理全部 closed**、零 Axiom 零 Admitted；提取的 OCaml oracle 随证据包交付）；manifest `fm-witness-refinement.json`（repo 根与 rocq 目录各一份）；证据包 `fm-reports/evidence/fm-witness-refinement-bswq97xm/model`（`refactor_verify`：**integrity-verified**，27 artifacts，evidenceSha256 `cbe85a9ab920bb52491a4682949b062d18dded2c201c10c6405fb73dfdb4944f`）。
 - **验证契约**（C++ wrapper 侧必须保持，Verus 侧已按此验证）：`publish_ready` 仅由 `arrive` 返回 `is_last==true` 的线程在 `finalize()` 返回后调用；每轮每线程恰一次 arrive；reset 仅在轮次外单线程调用。
 
 ## 6. 工具运行总账（防虚报）
