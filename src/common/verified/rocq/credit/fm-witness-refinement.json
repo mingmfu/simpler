@@ -1,0 +1,31 @@
+{
+  "namespace": "SimplerCreditGate",
+  "modules": [
+    "CreditHigh",
+    "CreditLow"
+  ],
+  "theorems": [
+    "CreditHigh.stage_monotone",
+    "CreditHigh.step_preserves_wf",
+    "CreditHigh.close_owner_success_iff",
+    "CreditHigh.close_owner_at_most_once",
+    "CreditHigh.detach_implies_zero",
+    "CreditHigh.admit_success_iff",
+    "CreditHigh.owner_lease_counted",
+    "CreditHigh.detach_requires_closing",
+    "CreditLow.low_step_corresponds",
+    "CreditLow.low_step_preserves_wf",
+    "CreditLow.low_close_at_most_once",
+    "CreditLow.low_detach_implies_zero"
+  ],
+  "source_files": [
+    "CreditHigh.v",
+    "CreditLow.v",
+    "CreditExtract.v",
+    "credit_oracle_main.ml"
+  ],
+  "compile_order": [
+    "CreditHigh.v",
+    "CreditLow.v"
+  ]
+}

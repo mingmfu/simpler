@@ -9,41 +9,36 @@
 #
 # Verus-verified shared components under src/common/verified/.
 #
-# Each function (1) runs `verus --no-cheating` as a build-time verification
-# gate on the verified core, (2) compiles the core to an rlib, (3) compiles
-# the unverified FFI shim (pointer transport only; no assumed specification)
-# into a single self-contained static library against that rlib, and links
-# that archive into the target.
-#
-# The shim link is a rustc staticlib archive (shim + verified core + the
-# vstd/PAtomic support it depends on), so no object-level repacking is done.
+# Per component: (1) `verus --no-cheating` runs as a build-time verification
+# gate on the verified core, (2) the core compiles to an rlib, (3) the FFI
+# shim (pointer transport only; no assumed specification) compiles into one
+# self-contained static-library archive against that rlib, which links into
+# the target. rustc requires --extern rlib file names to start with "lib".
 
 include_guard(GLOBAL)
 
 set_property(GLOBAL PROPERTY SIMPLER_VERIFIED_COMMON_DIR
     "${CMAKE_CURRENT_LIST_DIR}/../src/common/verified")
 
-# Link the Verus-verified completion gate (replaces the C++ implementation in
-# src/common/utils/thread_completion_gate.h, which forwards to this ABI).
-function(simpler_link_completion_gate target mode)
-    set(lib "simpler_completion_gate_${mode}")
+function(_simpler_link_verus_component target mode name core_file ffi_file)
+    set(lib "simpler_${name}_${mode}")
     if(NOT TARGET ${lib})
         find_program(SIMPLER_VERUS NAMES verus HINTS ENV VERUS_ROOT)
         if(NOT SIMPLER_VERUS)
             message(FATAL_ERROR "Set SIMPLER_VERUS to the Verus executable (or export VERUS_ROOT pointing at its directory)")
         endif()
         get_property(vdir GLOBAL PROPERTY SIMPLER_VERIFIED_COMMON_DIR)
-        set(core_src "${vdir}/completion_gate_verified.rs")
-        set(ffi_src "${vdir}/completion_gate_ffi.rs")
-        # rustc requires --extern rlib file names to start with "lib".
-        set(rlib "${CMAKE_CURRENT_BINARY_DIR}/libcompletion_gate_verified_${mode}.rlib")
+        get_filename_component(crate "${core_file}" NAME_WE)
+        set(core_src "${vdir}/${core_file}")
+        set(ffi_src "${vdir}/${ffi_file}")
+        set(rlib "${CMAKE_CURRENT_BINARY_DIR}/lib${name}_${mode}.rlib")
         set(archive "${CMAKE_CURRENT_BINARY_DIR}/lib${lib}.a")
 
         # sim/host: the host archive. The onboard target would need the same
         # body cross-compiled for the AICPU's Linux ABI, which additionally
         # requires a vstd build for that target; not wired up yet.
         if(NOT mode STREQUAL "sim")
-            message(FATAL_ERROR "simpler_link_completion_gate: only mode=sim is wired up (onboard needs a cross-compiled vstd)")
+            message(FATAL_ERROR "verified common components: only mode=sim is wired up (onboard needs a cross-compiled vstd)")
         endif()
 
         add_custom_command(OUTPUT "${rlib}"
@@ -53,7 +48,7 @@ function(simpler_link_completion_gate target mode)
         add_custom_command(OUTPUT "${archive}"
             COMMAND "${SIMPLER_VERUS}" --compile --crate-type staticlib --edition 2021
                 -C panic=abort -C opt-level=3
-                "${ffi_src}" --extern completion_gate_verified=${rlib} -o "${archive}"
+                "${ffi_src}" --extern ${crate}=${rlib} -o "${archive}"
             DEPENDS "${ffi_src}" "${rlib}" VERBATIM)
         add_custom_target(${lib} DEPENDS "${archive}")
     endif()
@@ -61,9 +56,29 @@ function(simpler_link_completion_gate target mode)
     target_link_libraries(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lib${lib}.a")
 endfunction()
 
-# Wire the verified common components into a target based on the sources it
-# compiles. thread_completion_gate.h is included aicpu-side; both current
-# runtimes' executors use it, so the AICPU kernel always needs it.
+# The Verus-verified completion gate (replaces the C++ implementation in
+# src/common/utils/thread_completion_gate.h, which forwards to this ABI).
+# Consumed by the AICPU executors (both current runtimes).
+function(simpler_link_completion_gate target mode)
+    _simpler_link_verus_component(${target} ${mode} completion_gate
+        completion_gate_verified.rs completion_gate_ffi.rs)
+endfunction()
+
+# The Verus-verified CreditCallGate decision core (replaces the inline
+# decisions in src/common/worker/credit_call_gate.h, which keeps the mutex
+# and condition variables and forwards every decision to this ABI).
+# Consumed by the host runtimes (chip_run_lane.cpp).
+function(simpler_link_credit_call_gate target mode)
+    _simpler_link_verus_component(${target} ${mode} credit_call_gate
+        credit_call_gate_core.rs credit_call_gate_ffi.rs)
+endfunction()
+
+# Wire the verified components into an AICPU kernel target.
 function(simpler_link_verified_common target mode)
     simpler_link_completion_gate(${target} ${mode})
+endfunction()
+
+# Wire the verified components into a host runtime target.
+function(simpler_link_verified_common_host target mode)
+    simpler_link_credit_call_gate(${target} ${mode})
 endfunction()

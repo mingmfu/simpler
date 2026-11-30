@@ -76,6 +76,11 @@ target_include_directories(_task_interface PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# Verus-verified CreditCallGate decision core (chip_run_lane.cpp consumes
+# credit_call_gate.h, which forwards its decisions to this ABI).
+include("${CMAKE_SOURCE_DIR}/cmake/verified_common.cmake")
+simpler_link_verified_common_host(_task_interface sim)
+
 target_link_libraries(_task_interface PRIVATE ${CMAKE_DL_LIBS} pthread)
 
 # POSIX shm_open / shm_unlink (used by worker_manager.cpp broadcast_register) live

@@ -64,3 +64,15 @@ src/common/verified/*.o
 # fm-witness refinement evidence bundles (locally verifiable archives with
 # compiled .vo/.cmx artifacts; digests are recorded in issue.md)
 fm-reports/evidence/
+src/common/verified/rocq/credit/*.vo
+src/common/verified/rocq/credit/*.vos
+src/common/verified/rocq/credit/*.vok
+src/common/verified/rocq/credit/*.glob
+src/common/verified/rocq/credit/.*.aux
+src/common/verified/rocq/credit/*.cmi
+src/common/verified/rocq/credit/*.cmx
+src/common/verified/rocq/credit/*.o
+src/common/verified/rocq/credit/credit_oracle*
+src/common/verified/rocq/credit/credit_gate_low.*
+src/common/verified/rocq/credit/.lia.cache
+src/common/verified/rocq/credit/audit.v
