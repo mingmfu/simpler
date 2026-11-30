@@ -8,7 +8,7 @@
 
 | 类别 | 计数 |
 |---|---|
-| 确认可达缺陷（主线程复核） | 2（B1、B2） |
+| 确认可达缺陷（主线程复核） | 3（B1、B2、N1） |
 | 可达、上游注释已自认的设计取舍（低危） | 2（B3、B4） |
 | 条件性/鲁棒性缺口（依赖平台约定，当前不可达） | 2（C2、C3） |
 | info 级观察（不可达/已双重兜底/防御建议） | 4（C1、C4、C5、C6） |
@@ -35,6 +35,15 @@
 - **修复建议**：控制面给默认有界 timeout；或将控制命令移出 `mailbox_mu_`（独立控制道）；调度侧对 `progress_command_active_` 走非阻塞重试。
 - **复核证据**：主线程亲读 `:1855-1929` 与 `:1115-1144`；默认值 `timeout_s = -1.0` 于 `worker_manager.h:772` 确认；severity 定为中低（可用性，非数据安全）。
 
+### N1（低）毒化后非 payload 控制命令的 "reconciled cleanup" 通道实际不可达 — 意图-实现偏差
+
+- **调用链**（主线程沿链复核）：`worker_manager.cpp:2157(control_free)/:2739(broadcast_unregister_all)` → `require_control_admission(true)` → **`:1857-1858` 毒化门**（要求 `read_mailbox_state()==IDLE && !pending_payload_`）→ 唯一 IDLE 写回点在 `wait_control_done:1913` 内，而毒化后 `run_control_command:1864` 的 admission 先行 throw，控制流永远到不了 wait → `mailbox_control_timed_out_` 的全部 4 处访问（:1423 读传播、:1857 门、:1883/:1897 置毒）**无任何清除点**。
+- **触发条件**：控制命令超时或 child 死亡置毒后，即使 child 迟到补回了 `CONTROL_DONE`（state 恰好非 IDLE），`control_free`/`broadcast_unregister_all` 等 cleanup 通道的 admission 仍被拒——注释宣称 "only reconciled cleanup is admitted"，但非 payload 命令没有 `check_control_payload_retired:2145` 那样的 reconcile 通道可走。
+- **证据**：子任务批次四的 M1-TOX 变异体模型机械捕获（20 状态最短反例迹，digest `61e74f57…`）；`fm-reports/sub-batch4-lifecycle.md` §3。设计意图与实现的偏差，属可达缺陷；fatal 路径的其它兜底（force reset/进程退出）使其实际影响为低危。
+- **修复建议**：给 `require_control_admission(retiring=true)` 增加与 `check_control_payload_retired` 同构的 reconcile：毒化时若 `state==CONTROL_DONE` 先经 `:2145` 模式收回 IDLE 再放行；或在毒化传播点（:1423）对 DONE 态做一次性回收。
+- **复核证据**：主线程亲读 :1856-1861/:1906-1914/:2137-2157/:2157-2160 与毒化标志的全部访问面；fm-witness check 变异体反例为机械佐证。
+
+
 ## 2. 可达、上游注释自认的设计取舍（低）
 
 ### B3（低）MPI group rendezvous 超时 → 远端孤儿执行
@@ -52,6 +61,8 @@
 - 复核：同上。
 
 ## 3. 条件性缺口（依赖平台约定，当前不可达）与 info 观察项
+
+
 
 > 本节为 worker/host_build_graph 域（子任务 fm-reports/sub-worker-hbg.md §3，全部经调用链复核）。
 
