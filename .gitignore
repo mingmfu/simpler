@@ -123,3 +123,13 @@ src/common/verified/rocq/ring/*.cmx
 src/common/verified/rocq/ring/*.o
 src/common/verified/rocq/ring/ring_low.*
 src/common/verified/rocq/ring/.lia.cache
+src/common/verified/rocq/control/*.vo
+src/common/verified/rocq/control/*.vos
+src/common/verified/rocq/control/*.vok
+src/common/verified/rocq/control/*.glob
+src/common/verified/rocq/control/.*.aux
+src/common/verified/rocq/control/*.cmi
+src/common/verified/rocq/control/*.cmx
+src/common/verified/rocq/control/*.o
+src/common/verified/rocq/control/control_low.*
+src/common/verified/rocq/control/.lia.cache
