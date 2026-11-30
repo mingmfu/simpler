@@ -1,0 +1,25 @@
+{
+  "namespace": "SimplerRingAlloc",
+  "modules": [
+    "RingHigh",
+    "RingLow"
+  ],
+  "theorems": [
+    "RingHigh.step_preserves_wf",
+    "RingHigh.consumed_flag_monotone",
+    "RingHigh.frontier_prefix_consumed",
+    "RingHigh.reset_requires_drained",
+    "RingLow.low_step_correspondence",
+    "RingLow.low_step_preserves_wf"
+  ],
+  "source_files": [
+    "RingHigh.v",
+    "RingLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "RingHigh.v",
+    "RingLow.v"
+  ]
+}

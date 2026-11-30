@@ -11,6 +11,21 @@
 
 #include "ring.h"
 
+// Verified decision core (src/common/verified/ring_alloc_core.rs, verus
+// --no-cheating: 12 verified, 0 errors): the bump-window decision with the
+// one-byte-gap discipline, the space-wait classification, the idempotent
+// release classification, the FIFO frontier advance, and the fail-closed
+// reset gate. The mmap region, the per-ring mu/cv, the two-phase lock
+// order and the shutdown atomic stay here, trusted exactly as before;
+// every decision is the verified FFI function.
+struct SimplerBumpResult { uint32_t outcome; uint64_t new_top; uint64_t ptr_offset; };
+struct SimplerAdvanceResult { uint32_t may_step; uint64_t new_last_alive; };
+extern "C" SimplerBumpResult simpler_ring_bump_decide(uint64_t top, uint64_t tail, uint64_t size, uint64_t aligned);
+extern "C" uint32_t simpler_ring_space_wait_decide(bool bump_ok, bool shutdown, bool deadline_reached);
+extern "C" bool simpler_ring_release_decide(bool in_range, bool already_released);
+extern "C" SimplerAdvanceResult simpler_ring_advance_step(uint64_t last_alive, uint64_t released_len, bool next_released);
+extern "C" bool simpler_ring_reset_gate(uint64_t last_alive, uint64_t released_len);
+
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -162,27 +177,31 @@ AllocResult Ring::alloc(uint64_t bytes, int32_t scope_depth) {
         auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
 
         while (true) {
-            if (shutdown_.load(std::memory_order_acquire)) {
-                return AllocResult{INVALID_SLOT, nullptr, 0, ring_idx};
-            }
-            if (aligned == 0) {
-                heap_ptr = nullptr;
-                heap_end = ring.top;
-                break;
-            }
-            if (try_bump_ring_heap_locked(ring, aligned, heap_ptr, heap_end)) {
-                break;
-            }
-            // Heap full on THIS ring. Wait for a release on this ring (other
-            // rings stay usable) or a shutdown.
-            if (ring.cv.wait_until(rlk, deadline) == std::cv_status::timeout) {
-                if (shutdown_.load(std::memory_order_acquire)) {
-                    return AllocResult{INVALID_SLOT, nullptr, 0, ring_idx};
-                }
+            const uint32_t wait_code = simpler_ring_space_wait_decide(
+                aligned != 0 && try_bump_ring_heap_locked(ring, aligned, heap_ptr, heap_end),
+                shutdown_.load(std::memory_order_acquire),
+                false);
+            if (wait_code == 3u) break;                       // bumped
+            if (wait_code == 1u) return AllocResult{INVALID_SLOT, nullptr, 0, ring_idx};  // shutdown sentinel
+            if (wait_code == 2u) {
+                // Timeout is fatal exactly when shutdown did not arrive.
                 throw std::runtime_error(
                     "Ring: per-ring heap exhausted (timed out waiting). "
                     "Increase heap_ring_size on Worker."
                 );
+            }
+            // Heap full on THIS ring. Wait for a release (other rings stay
+            // usable) or a shutdown.
+            if (ring.cv.wait_until(rlk, deadline) == std::cv_status::timeout) {
+                const uint32_t after = simpler_ring_space_wait_decide(
+                    false, shutdown_.load(std::memory_order_acquire), true);
+                if (after == 1u) return AllocResult{INVALID_SLOT, nullptr, 0, ring_idx};
+                if (after == 2u) {
+                    throw std::runtime_error(
+                        "Ring: per-ring heap exhausted (timed out waiting). "
+                        "Increase heap_ring_size on Worker."
+                    );
+                }
             }
         }
 
@@ -229,7 +248,12 @@ void Ring::release(TaskSlot slot) {
     {
         std::lock_guard<std::mutex> rlk(ring.mu);
         if (ring_slot_idx < 0 || ring_slot_idx >= static_cast<int32_t>(ring.released.size())) return;
-        if (ring.released[static_cast<size_t>(ring_slot_idx)] != 0) return;  // idempotent
+        // Verified release classification: in-range live slots are consumed
+        // exactly once; everything else is an idempotent no-op.
+        if (!simpler_ring_release_decide(true,
+                                          ring.released[static_cast<size_t>(ring_slot_idx)] != 0)) {
+            return;
+        }
         ring.released[static_cast<size_t>(ring_slot_idx)] = 1;
         advance_last_alive_locked(ring);
     }
@@ -258,7 +282,10 @@ void Ring::reset_to_empty() {
     // releases — we take the locks one at a time (no nesting between rings).
     for (HeapRing &r : rings_) {
         std::lock_guard<std::mutex> rlk(r.mu);
-        if (r.last_alive != static_cast<int32_t>(r.released.size())) {
+        // Verified fail-closed reset gate: a ring may rewind only when its
+        // frontier has passed every allocated slot.
+        if (!simpler_ring_reset_gate(static_cast<uint64_t>(r.last_alive),
+                                      static_cast<uint64_t>(r.released.size()))) {
             throw std::logic_error(
                 "Ring::reset_to_empty: tasks still live on at least one ring. "
                 "Did every registered run complete?"
@@ -346,49 +373,36 @@ void Ring::shutdown() {
 // ---------------------------------------------------------------------------
 
 bool Ring::try_bump_ring_heap_locked(HeapRing &r, uint64_t aligned, void *&out_ptr, uint64_t &out_end) {
-    uint64_t top = r.top;
-    uint64_t tail = r.tail;
-
-    // Case 1: heap fully live forward (top >= tail). Space either after top
-    // to the end of the region, or (after wrap) from 0 to tail-1.
-    if (top >= tail) {
-        uint64_t at_end = r.size - top;
-        if (at_end >= aligned) {
-            out_ptr = static_cast<char *>(r.base) + top;
-            r.top = top + aligned;
-            out_end = r.top;
-            return true;
-        }
-        // Wrap only when there is real space at the start. Must be strictly >,
-        // not ==: leaving a single byte gap prevents top==tail being ambiguous
-        // between "full" and "empty".
-        if (tail > aligned) {
-            out_ptr = r.base;
-            r.top = aligned;
-            out_end = r.top;
-            return true;
-        }
-        return false;
-    }
-
-    // Case 2: wrapped (top < tail). Allocate in the gap only.
-    if (tail - top > aligned) {
-        out_ptr = static_cast<char *>(r.base) + top;
-        r.top = top + aligned;
+    // Verified bump decision: the three-way window with the one-byte-gap
+    // discipline (a wrap needs strictly more space than requested, so
+    // top == tail is never ambiguous between full and empty).
+    const SimplerBumpResult bump = simpler_ring_bump_decide(r.top, r.tail, r.size, aligned);
+    if (bump.outcome == 0u) {  // forward
+        out_ptr = static_cast<char *>(r.base) + bump.ptr_offset;
+        r.top = bump.new_top;
         out_end = r.top;
         return true;
     }
-    return false;
+    if (bump.outcome == 1u) {  // wrap
+        out_ptr = r.base;
+        r.top = bump.new_top;
+        out_end = r.top;
+        return true;
+    }
+    return false;  // full: caller waits on the ring's cv
 }
 
 void Ring::advance_last_alive_locked(HeapRing &r) {
-    // Walk forward as long as the next-oldest in-ring slot is released.
-    // Slot-state entries and heap_end entries stay in their vectors — memory
-    // is reclaimed only by reset_to_empty() at drain time — so we never
-    // invalidate pointers that other threads may still hold.
-    while (r.last_alive < static_cast<int32_t>(r.released.size()) &&
-           r.released[static_cast<size_t>(r.last_alive)] == 1) {
+    // Verified frontier advance: tail moves only over the continuous
+    // released prefix, so a slot's space is reused only after every older
+    // slot on the same ring has been released.
+    while (true) {
+        const SimplerAdvanceResult step = simpler_ring_advance_step(
+            static_cast<uint64_t>(r.last_alive), static_cast<uint64_t>(r.released.size()),
+            r.last_alive < static_cast<int32_t>(r.released.size()) &&
+                r.released[static_cast<size_t>(r.last_alive)] == 1);
+        if (step.may_step == 0u) break;
         r.tail = r.slot_heap_end[static_cast<size_t>(r.last_alive)];
-        r.last_alive++;
+        r.last_alive = static_cast<int32_t>(step.new_last_alive);
     }
 }

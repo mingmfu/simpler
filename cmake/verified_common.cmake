@@ -110,10 +110,18 @@ function(simpler_link_group_mailbox_core target mode)
         group_mailbox_core.rs group_mailbox_ffi.rs)
 endfunction()
 
+# The Verus-verified ring-allocator decisions (Ring/HeapRing in
+# src/common/hierarchical/ring.cpp, P3 of the risk ordering).
+function(simpler_link_ring_alloc_core target mode)
+    _simpler_link_verus_component(${target} ${mode} ring_alloc
+        ring_alloc_core.rs ring_alloc_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
     simpler_link_lifecycle_core(${target} ${mode})
     simpler_link_control_command_core(${target} ${mode})
     simpler_link_group_mailbox_core(${target} ${mode})
+    simpler_link_ring_alloc_core(${target} ${mode})
 endfunction()
