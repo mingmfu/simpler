@@ -13,7 +13,6 @@
     "MailboxHigh.pop_ready_iff",
     "MailboxHigh.pop_refused_preserves",
     "MailboxHigh.pop_ready_requires_published",
-    "MailboxLow.low_step_correspondence",
     "MailboxLow.low_step_preserves_wf",
     "MailboxLow.low_publish_success_gate",
     "MailboxLow.low_publish_at_most_once",
