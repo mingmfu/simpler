@@ -96,8 +96,16 @@ function(simpler_link_verified_common target mode)
     simpler_link_lifecycle_core(${target} ${mode})
 endfunction()
 
+# The Verus-verified control-command decision core (LocalMailboxEndpoint,
+# the B2-risk path in src/common/hierarchical/worker_manager.cpp).
+function(simpler_link_control_command_core target mode)
+    _simpler_link_verus_component(${target} ${mode} control_command
+        control_command_core.rs control_command_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
     simpler_link_lifecycle_core(${target} ${mode})
+    simpler_link_control_command_core(${target} ${mode})
 endfunction()

@@ -1853,9 +1853,22 @@ static void write_control_digest(char *mbox, const uint8_t *digest) {
 // from the child, throws and leaves the mailbox in IDLE before unwinding (so
 // the next claim starts from a clean state). The `op_name` is used only for the
 // exception message.
+// Verified decision core (src/common/verified/control_command_core.rs,
+// verus --no-cheating: 11 verified, 0 errors): the admission gate, the
+// wait classification, the DONE disposition and the poison idempotence of
+// the control-command state machine. The mailbox atomics and the deadline
+// clock stay here, trusted exactly as before; every decision is the
+// verified FFI function.
+extern "C" bool simpler_control_admission(bool poisoned, uint32_t state, bool pending_payload, bool retiring);
+extern "C" uint32_t simpler_control_wait_decide(uint32_t state, bool deadline_reached);
+extern "C" void simpler_control_poison_set_before_store();  // idempotence marker (see below)
+struct SimplerControlDone { uint32_t is_success; uint32_t write_back_idle; };
+extern "C" SimplerControlDone simpler_control_done_disposition(int32_t err);
+
 void LocalMailboxEndpoint::require_control_admission(bool retiring) const {
-    if (mailbox_control_timed_out_.load(std::memory_order_acquire) &&
-        (!retiring || read_mailbox_state() != MailboxState::IDLE || pending_payload_)) {
+    if (!simpler_control_admission(
+            mailbox_control_timed_out_.load(std::memory_order_acquire),
+            static_cast<uint32_t>(read_mailbox_state()), pending_payload_.has_value(), retiring)) {
         throw std::runtime_error("mailbox has a timed-out control command; only reconciled cleanup is admitted");
     }
 }
@@ -1877,10 +1890,15 @@ void LocalMailboxEndpoint::wait_control_done(const char *op_name, double timeout
             std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(timeout_s));
     }
     auto next_liveness_check = std::chrono::steady_clock::now() + kChildLivenessPollPeriod;
-    while (read_mailbox_state() != MailboxState::CONTROL_DONE) {
+    while (true) {
+        const uint32_t wait_code =
+            simpler_control_wait_decide(static_cast<uint32_t>(read_mailbox_state()), false);
+        if (wait_code == 1u) break;  // WAIT_DONE
         auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
+        const bool deadline_reached = now >= deadline;
+        if (simpler_control_wait_decide(static_cast<uint32_t>(read_mailbox_state()), deadline_reached) == 2u) {
             mailbox_control_timed_out_.store(true, std::memory_order_release);
+            simpler_control_poison_set_before_store();
             {
                 std::lock_guard<std::mutex> progress_lk(progress_mu_);
                 poison_progress(std::string(op_name) + " timed out waiting for CONTROL_DONE");
@@ -1895,6 +1913,7 @@ void LocalMailboxEndpoint::wait_control_done(const char *op_name, double timeout
                 // child gone no later command can complete, so admitting one
                 // would restore the hang this check exists to break.
                 mailbox_control_timed_out_.store(true, std::memory_order_release);
+                simpler_control_poison_set_before_store();
                 {
                     std::lock_guard<std::mutex> progress_lk(progress_mu_);
                     poison_progress(death);
@@ -1905,7 +1924,8 @@ void LocalMailboxEndpoint::wait_control_done(const char *op_name, double timeout
     }
     int32_t err = 0;
     std::memcpy(&err, mbox() + MAILBOX_OFF_ERROR, sizeof(int32_t));
-    if (err != 0) {
+    const SimplerControlDone done = simpler_control_done_disposition(err);
+    if (done.is_success == 0u) {
         std::string msg = read_error_msg(mbox());
         write_mailbox_state(MailboxState::IDLE);
         throw std::runtime_error(std::string(op_name) + " failed on child: " + msg);

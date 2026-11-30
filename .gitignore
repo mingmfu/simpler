@@ -100,3 +100,6 @@ src/common/verified/rocq/fatal/*.cmx
 src/common/verified/rocq/fatal/*.o
 src/common/verified/rocq/fatal/lifecycle_low.*
 src/common/verified/rocq/fatal/.lia.cache
+src/common/verified/*.rlib
+src/common/verified/*.a
+src/common/verified/*.o
