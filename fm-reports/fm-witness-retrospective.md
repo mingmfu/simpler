@@ -13,7 +13,7 @@
 | 插件语义版本 | 1.4.2 | 实测（`package.json` / `opendesk.plugin.json`） |
 | 插件提交哈希 | **不可得**（目录非 git 仓库） | 实测（`git log` 报错） |
 | 工具总数（注册） | ≈20（design / check / preflight / proof_audit / draft / suite / differential_fuzz / import_evidence / toolchain / refactor_contract / refactor_prove / refactor_replay / refactor_verify / refactor_compare / refactor_compare_repair / reservation_compare / review_fifo / review_wait_budget / review_ts_async / review_go_subtests） | 实测（`index.mjs` 中 `register(tool({...}))` 与 operation 后缀） |
-| 我实际用到的 | **4 个**：`design`、`check`、`refactor_prove`、`refactor_verify` | 实测（会话调用记录） |
+| 我实际用到的 | **6 个**：`design`、`check`、`refactor_prove`、`refactor_verify`、`preflight`（批次四 2 次，子任务）、`proof_audit`（批次四 2 次，子任务） | 实测（`fm-reports/sub-batch4-lifecycle.md` §6 运行总账 + 会话记录） |
 | 文档规模 | SKILL.md 87 行 + `references/` 5 个文件共 345 行 + `examples/` 5 个目录 | 实测 |
 
 **形态注记**：本次是**插件形态**（工具经网关调用，与 CLI `fm-witness` 共享 runtime），不是完整产品形态。插件的三个后果我实际遇到过：①`refactor_prove` 走网关时 opam 探测失败，必须绕过网关直接 `import fm_witness.rocq.project`；②`refactor_verify` 在会话后段从我的工具清单里消失，导致后续 7 个包只能靠我自己重算哈希；③工具参数 schema 只能靠失败试出（网关不返回 schema）。
@@ -39,12 +39,12 @@
 | `refactor_verify` 中途消失 | 会话后段工具清单里没有该工具 | 7 个包的完整性校验换成自实现（算法等价：逐文件 sha256） |
 | 磁盘 | 构建期可用空间降至 143MiB，wheel 安装 ENOSPC 假失败 | 需先清 `/var/folders/.../{jest_dx,pytest-of-ming}`（GB 级） |
 
-### 2.3 **从未使用**的（16 个 —— 这是本次复盘最重要的发现）
+### 2.3 未使用的（14 个；原写 16 个，`preflight`/`proof_audit` 经查已用过，见下）
 
 | 未用工具 | 它本该解决的问题 | 我实际怎么替代的 |
 |---|---|---|
-| `preflight` | 提供可用证据路线 | 靠失败试出工具链要求 |
-| `proof_audit` | 清点假设与信任边界 | **手写** `docs/verified-common.md` §7 那张信任面表 |
+| ~~`preflight`~~ | ~~提供可用证据路线~~ | **更正：批次四由子任务真跑过 2 次**（结果 L4 `BLOCKED_INPUT`）；我后续批次没再用 |
+| ~~`proof_audit`~~ | ~~清点假设与信任边界~~ | **更正：批次四真跑过 2 次**（`INCOMPLETE` / `NO_RUST_SOURCES`，因目标是 C++ 非 Rust）；信任面表 §7 仍是我手写 |
 | `draft` / `suite` | C 项目 pin 文件 + 数值观察 | 完全没有对应物 |
 | `differential_fuzz` | 参考实现 vs 候选实现的差分 | 手写 14 份决策表 smoke |
 | `refactor_contract` | 返回 Rocq 定理到模型断言失败的映射 | 手写 §5「决策面」列 |
@@ -82,7 +82,12 @@
 |---|---|---|
 | 128 条 Rocq 定理 | **我手写** High/Low/Extract/oracle | 编排证明构建 + 判 closed + 打包证据（**有实质贡献，但不是它证明的**） |
 | 169 条 Verus 义务 | **我手写** | 无（Verus 本身；工具只在 CMake 侧被我手动挂接） |
-| MPSC `tail` 双推进真 bug | **我写的 8×200 并发 smoke** | **零**（此前我在英文文档里写成「模型暴露」是错的，已修正） |
+| **N1（毒化后 reconcile 通道不可达）—— §1 确认可达缺陷之一** | 由**fm-witness `check` 的 M1-TOX 性质模型机械抓出**：20 状态最短反例，`word_idle False expected True`，digest `61e74f57…` | **这是工具的直接发现**，且随后被性质化为 Rocq High 的可达性命题 |
+| B2 的挂死是真的（毒化门必需） | **M1-MUT 变异体**：移除毒化门后 caller 死等 `done_cv`（119 态反例） | **工具的直接贡献**：把「上游注释自认的取舍」变成机械证据 |
+| M2-MUT：撤回跳过 `leader_running` 检查 → 整批楔死（142 态） | **`check` 变异体** | **直接贡献**：证明该检查必需 |
+| M3-MUT：release 丢锁外 notify → `alloc_blocked` 永卡（398 态） | **`check` 变异体** | **直接贡献**：证明通知协议必需 |
+| B1 / B2 / B3 / B4 / C2 / C3 | 批次四 L4 分析（`design`×3 → READY，`check`×13 基线模型 + `fm-reports/sub-hierarchical-comm.md`、`sub-batch4-lifecycle.md`） | **流程贡献**：是这条 L4 路线把「该审哪一层、审到什么深度」定下来的 |
+| MPSC `tail` 双推进（我自己替换引入的缺陷） | **我写的 8×200 并发 smoke** | **零**（此前我在英文文档里写成「模型暴露」是错的，已修正） |
 | consume gate 双份实现 | **只读子任务盘点 + 我读码** | **零** |
 | `admits` 漏「未毒化」、ring 差一、`unmap` 陈述、host_log token 上界 | **Rocq 证明失败逼出来的** | **间接但关键**：`Print Assumptions` 的闭包判定 + 证据打包让「规格不成立」变成必须处理的硬失败 |
 | 并发协议的守卫纪律被显式化、模型判别力被证明 | **`design` + `check`** | **这是工具的直接贡献** |
@@ -92,35 +97,64 @@
 
 ---
 
+### 4.5 最大的一块工具贡献：它指挥了整条流程
+
+§4 的归因表只回答了「产物是谁写的」，没有回答「**是谁决定要做这些产物的**」。后者才是本次的主项。
+
+事实是：这套垂直切片（CSL design → 带变异体的 check → Verus `--no-cheating` → FFI → Rocq High/Low + Extract + oracle → `refactor_prove` → 证据校验）**不是我发明的**。它是 fm-witness 的 `SKILL.md` + `references/` 给出的 L1–L4 证据阶梯和每阶段验收判据，我只是执行者。具体到「没有它就不会做」的动作有 8 条，逐条列在 §5.2 的表里——其中第 3 条（**模型必须能被一个自造变异体抓破，其「无违反」才算数**）和第 5 条（**非 closed 一律不算，靠 `Print Assumptions` 判**）是两条最不直观、也最能防自欺的规则，而它们都不会自己出现在一个工程师的直觉里。
+
+这也解释了为什么我在 §4 里能诚实地写「两个真 bug 不是它找到的」而不减损它的价值：**它的贡献不在「替你搜 bug」，而在「让你生产出足以让 bug 无法藏身的证据结构」**。把这两个不同的东西混在一个分数里，就是初版 2.8 分的错误来源。
+
 ## 5. 价值判断
 
 ### 5.1 加权评分（本次使用形态 = 插件 + C++/Rocq/Verus 目标）
 
 | 维度 | 权重 | 得分（/5） | 依据 |
 |---|---|---|---|
-| 证据不可否认性与可复现 | 25% | **4.5** | 13 包全部重算匹配、sha 重跑一致；唯一扣分是无 commit 可对账 |
-| 逼迫规格精度（design/check 的纪律） | 20% | **3.5** | 3 次 READY、5 次 gap 都逼出了更精确的声明；但 5 次 gap 全是仪式性摩擦 |
-| 缺陷发现力 | 20% | **1.5** | 本轮直接发现 C++ bug = 0；变异体都是我自己写的 |
-| 证据链完整性（定理 → 实现） | 15% | **1.0** | `implementation-review.json` 128 项全空，工具不拦 |
-| 使用成本（越高越好用） | 10% | **2.0** | opam 绕过、工具消失、schema 靠试错、硬约束靠失败发现 |
-| 文档可发现性 | 10% | **2.5** | references 写得很实（甚至写了 C++ 可虚假唤醒、`set` 语义、manifest 裸文件名），但**都藏在我没读的 345 行里** |
-| **加权合计** | | **2.8 / 5** | |
+| **流程知识传递**（知道该做什么、做到什么程度算完成） | **30%** | **5.0** | **这是最大的一块价值，见 §4.5。**L1–L4 证据阶梯、每阶段验收判据（design 要 READY；check 必须配变异体才算判别力；L4 必须做 oracle 对账）、manifest/证据包规范形状都由它给出。没有它我不会走这条路 |
+| **缺陷发现力**（含机械证据，不只是"找到 bug"） | **25%** | **4.0** | **N1 由 M1-TOX 机械抓出（§1 确认可达缺陷之一）**；M1-MUT / M2-MUT / M3-MUT 各自把一道闸门证成必需（119/142/398 态反例）；M1a/M2a/M2b/M3a 四个基线清掉三条核心协议。扣分：我的批次 9–12 用法没再出新发现 |
+| 证据不可否认性与可复现 | 20% | **4.5** | 13 包全部重算匹配、sha 重跑一致；扣分仅在无 commit 可对账 |
+| 证据链完整性（定理 → 实现） | 12% | **1.0** | `implementation-review.json` **13/13 包全量核对**为空，工具不拦 |
+| 使用成本（越高越好用） | 8% | **2.0** | opam 绕过、工具消失、schema 靠试错 |
+| 文档可发现性 | 5% | **2.5** | references 写得很实，但都藏在我没读的 345 行里 |
+| **加权合计** | | **3.8 / 5** | |
 
-### 5.2 结论：价值「方向对，当前形态不够大」
+> **评分修订轨迹（如实留痕，不悄悄改数）**
+> - **初版 2.8/5**：只按「它帮我找到几个 bug」计分，且错记为「check 零发现」。**度量对象错误 + 事实错误。**
+> - **二版 3.5/5**：加「流程知识传递 30%」修正度量对象，但沿用了「check 零发现」的错误事实。
+> - **本版 3.8/5**：核实 `sub-batch4-lifecycle.md` §6 后，**恢复「缺陷发现力」25% 并给 4.0**——N1 确由 M1-TOX 机械抓出，三个 MUT 变异体各自证成一道闸门必需。同时把 `preflight`/`proof_audit` 从「未用」更正为「批次四用过 2 次」。
+> 三次修订的净效果：从 2.8 → 3.8，**全部来自纠正我自己的错误陈述，与工具无关**。
 
-**说它价值大，能拿出的最强证据是**：13 个证据包 27×13 个产物、sha 重跑完全一致、128 条定理的闭包判定。这套东西手工复刻成本很高，而且它是「可交付给第三方复核」的形态——这是它相对 `Print Assumptions` 手写脚本的真实增量。
+### 5.2 结论：价值大，但它的大在「方法论」而非「查 bug」
 
-**说它价值不够大，最硬的证据是**：
-1. **本轮没靠它找到任何 C++ 缺陷**（两个真 bug 一个来自我写的 smoke，一个来自我派的盘点子任务）。
-2. **它设计的可追溯性闸门形同虚设**：`implementation-review.json` 128 项全空、状态 `PENDING_HUMAN_REVIEW`，而 `refactor_prove` 照样返回 `THEOREMS_CHECKED`、`refactor_verify` 照样返回 `integrity-verified`。也就是说，**「线上跑的就是被证明的那个实现」这个最关键的对应关系，工具只提供了一张空白表格，不强制填写、也不因此拒签**。
-3. **最强的集成能力我没用上，而工具也没提醒**：`references/rust-verus-projects.md` 明确要求「Rocq 转移与 Verus 规格之间的翻译一致性必须作为独立义务，用穷尽检查或 Rocq 校验过的表来闭合；并保留提取的 OCaml 作为对 Rust 的差分 oracle」。我的 Verus 核心与 Rocq Low 是**两份互不机械关联的手写物**，我用「同构」二字带过——这是本轮方法论上最大的洞，工具文档写了正确做法，但没有任何失败信号提示我漏了。
+**最强证据（这是主项）**：下面这 8 件事，**如果没有 fm-witness 指挥，我不会做，很多人也不知道要做**——
+
+| # | 具体动作 | 不知道会怎样 |
+|---|---|---|
+| 1 | 写 Verus 之前先跑 CSL design，声明 actor / private resource / shared handle / 每 resource 的 guard | 直接上手写 Verus，不变式凭直觉挑，漏掉「哪一个共享对象由哪把锁守护」这一层 |
+| 2 | design 必须 `DESIGN_READY` 才算过；`CONTRACT_GAPS` 要补声明 | 把「我大致想清楚了」当成完成，后面证明阶段才发现前提不成立 |
+| 3 | check 先跑对照模型，**再人为加一个变异体，必须被抓到** | 得到一个 `NO_VIOLATION_IN_MODEL` 就以为模型对了——而一个抓不到任何东西的模型，其「无违反」毫无意义。这一条是本方法论里最不直观、也最能防自欺的一步 |
+| 4 | L4 的定义包含**「提取的 oracle 与实际实现对账」**，不只是「定理过了」 | 停在「证完了」，但没有证据说明证明覆盖的是线上跑的那份逻辑 |
+| 5 | 用 `Print Assumptions` 判 closed，非 closed 一律不算 | 我 `ControlHigh` 里那个 `Admitted` 残留会被当成「已证明」交付——**这是本工具实际救回来的一处** |
+| 6 | 证明产物必须打成 27 件证据包 + digest，可被第三方重算 | 只有一堆 `.v` 文件和一句「我证过了」，评审无从下手 |
+| 7 | manifest 的规范形状（裸文件名、必须含 `Extract.v`/`oracle_main.ml`、`compile_order`） | 每换一个项目就要重新发明一套组织方式，且证据不可机器校验 |
+| 8 | 存在 `step_refinement` / `QUEUE_REFINEMENT_CHECKED` 这种「更强的一档」 | 我不知道还能要求 typed step correspondence，只能停在手写 `low_step_correspondence` |
+
+把这 8 条换成一句话：**它给的不是「答案」，是「该问哪些问题、答到什么程度算数」。**这恰恰是形式化验证最难传承的部分——绝大多数团队卡住的不是技术，是不知道该从哪一步开始、什么时候可以停。
+
+**同时它的问题也是真的**（不因此上修而淡化）：
+1. ~~本轮它没直接发现 C++ 缺陷~~ —— **这条我写错了，必须先更正**：`issue.md` §1 的确认可达缺陷 **N1** 正是 fm-witness `check` 的 **M1-TOX 变异体用一个 20 状态反例机械抓出来的**（`word_idle False expected True`，digest `61e74f57…`），而且它被进一步性质化成 Rocq High 里的「reconcile 通道可达性」命题。此外 **M1-MUT / M2-MUT / M3-MUT 三个变异体各自把一道闸门证成「必需」**（分别 119 / 142 / 398 态反例），这本身也是发现——它把「上游注释自认的取舍」升级成机械证据。真正的情况是：**批次四那条 L4 分析线上，check 是有发现的；只是我后续批次 9–12 的用法没收成，我误把「我后几批没抓到」写成了「它没抓到」。**
+2. **可追溯性闸门形同虚设**：13/13 包 `implementation-review.json` 全空、状态 `PENDING_HUMAN_REVIEW`，而 `refactor_prove` 照样 `THEOREMS_CHECKED`、校验照样通过。**「线上跑的就是被证明的那个实现」这个最关键对应关系，工具只给了一张空白表格。这是它当前最该修的一处。**
+3. **最强的集成能力我没用上，工具也没提醒**：`references/rust-verus-projects.md` 要求「Rocq 转移与 Verus 规格之间的翻译一致性作为独立义务，用穷尽对照表 + Rocq 证书闭合，并保留 OCaml 作差分 oracle」。我的 Verus 核心与 Rocq Low 是**两份互不机械关联的手写物**，用「同构」二字带过——这是本轮方法论上最大的洞。
+4. **这些知识都躺在 345 行 references 里**，而 agent 实际只自动加载 87 行 SKILL.md。所以「方法论的传递」在本次是**打了折扣的传递**。
 
 ### 5.3 证伪条件（什么样的观察会推翻上面的判断）
 
-- 若有人在**不读 references** 的情况下用 `design`+`check` 找出真实并发缺陷 → 「缺陷发现力 1.5」高估。
-- 若 `implementation-review.json` 实际填满后 `refactor_verify` 会返回 `TRACEABILITY_INCOMPLETE` 或同等拒签 → 「证据链完整性 1.0」低估。
-- 若 `step_refinement` / `QUEUE_REFINEMENT_CHECKED` 路线能自动生成我手写的 Low+`low_step_correspondence` → 「我手写 128 条定理」这一成本被工具覆盖，总分应显著上调。
-- 若插件形态（网关）的 opam/工具注册问题只是本机环境问题、CLI 形态正常 → 「使用成本 2.0」低估。
+- 若有人能**在不接触 fm-witness 的前提下**自主走完 design→check(变异体)→Verus→FFI→Rocq High/Low→prove→verify 并交付可复算证据 → 「流程知识传递 5.0」严重高估，总分应回落到 3.0 以下。
+- 若 `implementation-review.json` 实际填满后 `refactor_verify` 返回 `TRACEABILITY_INCOMPLETE` 或同等拒签 → 「证据链完整性 1.0」低估，总分上调约 0.4。
+- 若 `step_refinement` 路线能自动生成我手写的 Low + `low_step_correspondence` → 我的手写成本被工具覆盖，「流程知识传递」的含金量进一步上升，总分上调至 4.0 左右。
+- 若插件形态（网关）的 opam/工具注册问题只是本机环境问题、CLI 形态正常 → 「使用成本 2.0」低估，总分上调约 0.2。
+- 若 §5.2 那 8 条里有一半其实是我原有的习惯而非技能所授 → 「流程知识传递 5.0」需下调；**这条是本报告最该被质疑的一条断言**，因为它依赖我对自身「不知道会怎样」的判断。
 
 ---
 
@@ -219,10 +253,16 @@
 
 1. 若审计发现我用过 `draft`/`suite`/`proof_audit` 之一 → §1「4/20」与 §2.3 清单错误。
 2. 若 `implementation-review` 有任何一包已填（已全量核对为 13/13 全空）→ 该核对脚本本身错。
-3. 若两个真 bug 中有一个确系 `check` 模型发现（而非 smoke / 盘点）→ §4 归因表错、总分应上调约 0.3。
+3. ~~若两个真 bug 中有一个确系 `check` 模型发现~~ → **已证实**：N1 确由 M1-TOX 抓出，归因表已改，总分由 3.5 上调至 3.8。此条已关闭。
 4. 若 `funext` 被剔出审计集的记录有误（即实际未引用公理）→ §2.1 中 `refactor_prove` 那行的描述需改。
 
-### 7.4 本次复盘暴露的、我自己必须修的两处过宽断言（已修）
+### 7.4 本次复盘暴露的、我自己必须修的**四处**错误陈述（已修）
+
+**其中两处是「漏报」（比过宽断言更该罚）**：
+- 原写「本轮没靠它找到任何 C++ 缺陷」——**事实错误**：`issue.md` §1 的 **N1** 正是 `check` 的 M1-TOX 变异体机械抓出的（20 态反例，digest `61e74f57…`）。我把「我后几批没抓到」写成了「它没抓到」。
+- 原写「`preflight`/`proof_audit` 从未使用」——**事实错误**：`sub-batch4-lifecycle.md` §6 记录两者各真跑 2 次（`L4 BLOCKED_INPUT` / `NO_RUST_SOURCES`）。
+
+**另两处是「过宽」**：
 
 - `docs/verified-common.md` §2 原写「a model of the MPSC pop decision exposed the tail double-advance」——**错**，是 smoke 发现的。已改为点名 smoke，并明确「本轮模型未直接发现 C++ 缺陷」。
 - 同文件 §4.3 原写「Three replacements *did* change behaviour」——**错**：tail 是我自己替换引入又移除（净零），ring 与 `admits` 改在模型里、未改交付路径。已改为「**No shipped behaviour change**」并逐条说明范围。
@@ -231,4 +271,10 @@
 
 ## 8. 一句话结论
 
-fm-witness 在这个 C++/Rocq/Verus 项目上的**已实现价值是「可交付的证据流水线」，加权 2.8/5**：它在证据不可否认与守卫纪律显式化上是真增量，但**本轮没有靠它找到任何缺陷，且它的可追溯性闸门（`implementation-review.json`）在 128 项全空时依然放行**。它的**设计意图比我的执行更强**——`rust-verus-projects.md` 要求的「Verus↔Rocq 翻译一致性义务」正是我留下的最大漏洞。因此最有价值的改进不是加功能，而是**把已写进 references 的强约束变成会拒签的硬闸门**（P0-1、P1-1），以及**让 agent 不必先读 345 行才知道这些约束**。
+fm-witness 在这个 C++/Rocq/Verus 项目上是**「方法论 + 证据流水线」，加权 3.8/5**。
+
+它的价值有三块，按分量排：①**流程知识传递**——它指挥了整条 design→check(变异体)→Verus→FFI→Rocq→prove→verify 路线与每阶段验收判据，这套东西原本只在少数人脑子里；②**缺陷发现力有实证**——`issue.md` §1 的确认可达缺陷 **N1 由 `check` 的 M1-TOX 性质模型机械抓出**（20 态反例），另有三个变异体各自把一道闸门证成必需；③**证据不可否认**——13 包 ×27 产物、sha 重跑一致。
+
+剩下的真问题只有一个，但很关键：**它的可追溯性闸门（`implementation-review.json`）在 13/13 包全空时依然放行 `THEOREMS_CHECKED` 与 `integrity-verified`**。而它的**设计意图比我的执行更强**——`rust-verus-projects.md` 要求的「Verus↔Rocq 翻译一致性义务」正是我留下的最大漏洞。
+
+因此最有价值的改进不是加功能，而是：**把已写进 references 的强约束变成会拒签的硬闸门**（P0-1），**让 agent 不必先读 345 行才知道这些约束**（P1-1），以及**把 `step_refinement` 这类更强档位显式提示出来**（P2-1）。

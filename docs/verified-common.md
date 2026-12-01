@@ -66,8 +66,8 @@ each stage are in the repository.
 ### What stage 2 actually contributed
 
 Being precise about attribution, because it decides how much the bounded check is worth
-here: **in this work the models did not directly find a C++ bug.** The two defects that
-matter most were found elsewhere, and the record should say so:
+here rather than hand-waving. In the *late* batches the models did not find the defects
+that mattered most — those were found elsewhere, and the record should say so:
 
 - **Mailbox `tail` double-advance** (a real bug) was found by the 8-producer ×
   200-message concurrency smoke reporting a duplicated consumption, not by a model. The
@@ -78,13 +78,26 @@ matter most were found elsewhere, and the record should say so:
   permanently non-zero and hangs the run fence, so the gate is now proved once and called
   from both sites.
 
-What stage 2 *did* contribute is real but narrower: it forced the guard discipline into
-an explicit, machine-readable form; it rejected three of my own models before I could
-mistake them for evidence (see the `wait_until requires holding the mutex` and
-`use set to specify the new predicate value` rejections); and — with one caught mutant per
-protocol — it established that each model is *discriminating*, i.e. that a
-`NO_VIOLATION_IN_MODEL` verdict there means something. That last property is what makes
-the check output citable at all, and it is not something a code review gives you.
+Two of the entries above were found outside the model checker in the *late* batches, and
+it would be wrong to generalise that to the whole engagement — the defect register in
+`issue.md` also contains findings the checker produced directly:
+
+- **N1** (the "reconciled cleanup" channel is unreachable for non-payload commands, a
+  confirmed reachable defect) came from a *property model* mutant named `M1-TOX`: 20
+  states, counterexample `word_idle False expected True`, digest `61e74f57…`. It was then
+  carried into the Rocq High model as a reachability property.
+- **M1-MUT / M2-MUT / M3-MUT** each proved that a specific guard is load-bearing by
+  removing it and getting a mechanical counterexample: the poison gate (119 states, the
+  caller deadlocks on `done_cv`), the withdraw path's `leader_running` check (142 states,
+  the whole batch wedges), and `release`'s unlock-side notify (398 states, the allocator
+  waits forever).
+
+What the checker also contributed is structural: it forced the guard discipline into an
+explicit, machine-readable form; it rejected three of my own models before I could
+mistake them for evidence; and — with one caught mutant per protocol — it established
+that each model is *discriminating*, i.e. that a `NO_VIOLATION_IN_MODEL` verdict there
+means something. That last property is what makes the check output citable at all, and it
+is not something a code review gives you.
 
 Representative mutants and their verdicts:
 
