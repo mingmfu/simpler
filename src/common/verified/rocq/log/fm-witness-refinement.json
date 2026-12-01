@@ -1,0 +1,16 @@
+{
+  "namespace": "SimplerHostLog",
+  "modules": ["LogHigh", "LogLow"],
+  "theorems": [
+    "LogHigh.step_preserves_wf",
+    "LogHigh.publish_bounded",
+    "LogHigh.pop_safe",
+    "LogHigh.stop_implies_empty",
+    "LogHigh.gap_retains_token",
+    "LogHigh.pop_consumes_one",
+    "LogLow.low_step_correspondence",
+    "LogLow.low_step_preserves_wf"
+  ],
+  "source_files": ["LogHigh.v", "LogLow.v", "Extract.v", "oracle_main.ml"],
+  "compile_order": ["LogHigh.v", "LogLow.v"]
+}

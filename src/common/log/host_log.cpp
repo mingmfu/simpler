@@ -45,6 +45,17 @@
 
 using simpler::log::LogLevel;
 
+// Verified decision core (src/common/verified/host_log_core.rs, verus
+// --no-cheating: 17 verified, 0 errors): the MPSC claim step, the claim
+// outcome, the producer admission, the writer's wake-gap rule and the
+// token accounting. The slot array, the atomic builtins, the semaphore
+// and the writer thread stay here, trusted exactly as before.
+extern "C" uint32_t simpler_log_claim_step(uint64_t sequence, uint64_t position);
+extern "C" uint32_t simpler_log_claim_outcome(bool won);
+extern "C" uint32_t simpler_log_admit(bool has_sink, bool sink_owned, bool fits);
+extern "C" uint32_t simpler_log_wake_gap(bool popped, bool stopping, bool queue_empty);
+extern "C" uint64_t simpler_log_token_retain(bool popped, bool had_token);
+
 namespace {
 
 // Every queued record fits the portable atomic pipe-write floor. The writer
@@ -357,12 +368,17 @@ struct HostLogAsyncSink {
 
     static int enqueue(void *context, SimplerHostLogState *state, const char *record, uint32_t size) {
         auto *sink = static_cast<HostLogAsyncSink *>(context);
-        if (sink == nullptr) {
+        // Verified admission: no sink / moved sink / oversize record are
+        // three distinct refusals, checked in this order.
+        const uint32_t admit = simpler_log_admit(
+            sink != nullptr, sink != nullptr && sink->state == state && sink->pid == getpid(),
+            size <= kRecordCapacity);
+        if (admit == 1u) {
             atomic_sub_u64(&state->sink_producer_state, 1);
             count_drop(state, SIMPLER_HOST_LOG_DROP_NOT_ADMITTED);
             return 0;
         }
-        if (sink->state != state || sink->pid != getpid() || size > kRecordCapacity) {
+        if (admit != 0u) {
             sink->producer_done();
             count_drop(state, SIMPLER_HOST_LOG_DROP_NOT_ADMITTED);
             return 0;
@@ -373,14 +389,17 @@ struct HostLogAsyncSink {
         for (size_t attempt = 0; attempt < kProducerClaimAttempts; ++attempt) {
             slot = &sink->queue[position % kQueueCapacity];
             const size_t sequence = slot->sequence.load(std::memory_order_acquire);
-            const auto difference = static_cast<intptr_t>(sequence) - static_cast<intptr_t>(position);
-            if (difference == 0) {
+            // Verified claim step: equal means claimable, below means the
+            // consumer has not freed this lap (queue full), above means the
+            // position moved and must be re-read.
+            const uint32_t claim = simpler_log_claim_step(sequence, position);
+            if (claim == 0u) {
                 if (sink->enqueue_position.compare_exchange_weak(
                         position, position + 1, std::memory_order_relaxed, std::memory_order_relaxed
                     )) {
                     break;
                 }
-            } else if (difference < 0) {
+            } else if (claim == 1u) {
                 sink->producer_done();
                 count_drop(state, SIMPLER_HOST_LOG_DROP_QUEUE_FULL);
                 return 0;  // The consumer has not freed this lap: queue full.
@@ -389,7 +408,9 @@ struct HostLogAsyncSink {
             }
             slot = nullptr;
         }
-        if (slot == nullptr) {
+        // Verified claim outcome: an unclaimed slot after the attempt
+        // budget is a claim-exhausted drop.
+        if (simpler_log_claim_outcome(slot != nullptr) != 0u) {
             sink->producer_done();
             count_drop(state, SIMPLER_HOST_LOG_DROP_CLAIM_EXHAUSTED);
             return 0;
@@ -438,7 +459,12 @@ private:
                     result = sem_wait(ready);
                 } while (result != 0 && errno == EINTR);
                 if (result != 0) return;
-                if (stopping.load(std::memory_order_acquire) && queue_size.load(std::memory_order_acquire) == 0) return;
+                // Verified stop-when-empty: exit exactly when stopping and
+                // the queue is empty.
+                if (simpler_log_wake_gap(false, stopping.load(std::memory_order_acquire),
+                                          queue_size.load(std::memory_order_acquire) == 0) == 1u) {
+                    return;
+                }
                 ++ready_tokens;
             }
 

@@ -31,6 +31,13 @@ target_compile_options(cpu_sim_context PRIVATE
 target_compile_features(cpu_sim_context PRIVATE cxx_std_17)
 
 target_link_libraries(cpu_sim_context PRIVATE pthread)
+# host_log.cpp's decisions are the verified host_log core. This project is
+# configured standalone by the SIM_CONTEXT driver, so resolve the repo
+# root from this file's location (six levels up from sim_context/).
+get_filename_component(SIMPLER_REPO_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+include("${SIMPLER_REPO_ROOT}/cmake/verified_common.cmake")
+simpler_link_host_log_core(cpu_sim_context sim)
 
 
 set_target_properties(cpu_sim_context PROPERTIES

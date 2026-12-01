@@ -94,6 +94,9 @@ function(simpler_link_verified_common target mode)
     simpler_link_completion_gate(${target} ${mode})
     simpler_link_completion_mailbox(${target} ${mode})
     simpler_link_lifecycle_core(${target} ${mode})
+    # The aicpu kernel also compiles host_log.cpp, whose queue decisions
+    # are the verified host_log core.
+    simpler_link_host_log_core(${target} ${mode})
 endfunction()
 
 # The Verus-verified control-command decision core (LocalMailboxEndpoint,
@@ -131,6 +134,13 @@ function(simpler_link_comm_barrier_core target mode)
         comm_barrier_core.rs comm_barrier_ffi.rs)
 endfunction()
 
+# The Verus-verified host_log queue decisions (the MPSC claim, admission
+# and the writer wake-gap rule).
+function(simpler_link_host_log_core target mode)
+    _simpler_link_verus_component(${target} ${mode} host_log
+        host_log_core.rs host_log_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
@@ -140,4 +150,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_ring_alloc_core(${target} ${mode})
     simpler_link_payload_reconcile_core(${target} ${mode})
     simpler_link_comm_barrier_core(${target} ${mode})
+    simpler_link_host_log_core(${target} ${mode})
 endfunction()

@@ -102,3 +102,7 @@ if(SIMPLER_SANITIZERS)
     include("${SIMPLER_CMAKE_DIR}/sanitizers.cmake")
     simpler_apply_sanitizers(aicore_kernel)
 endif()
+
+# host_log.cpp's queue decisions are the verified host_log core.
+include("${SIMPLER_CMAKE_DIR}/verified_common.cmake")
+simpler_link_host_log_core(aicore_kernel sim)

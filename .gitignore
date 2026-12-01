@@ -143,3 +143,13 @@ src/common/verified/rocq/comm/*.cmx
 src/common/verified/rocq/comm/*.o
 src/common/verified/rocq/comm/comm_low.*
 src/common/verified/rocq/comm/.lia.cache
+src/common/verified/rocq/log/*.vo
+src/common/verified/rocq/log/*.vos
+src/common/verified/rocq/log/*.vok
+src/common/verified/rocq/log/*.glob
+src/common/verified/rocq/log/.*.aux
+src/common/verified/rocq/log/*.cmi
+src/common/verified/rocq/log/*.cmx
+src/common/verified/rocq/log/*.o
+src/common/verified/rocq/log/log_low.*
+src/common/verified/rocq/log/.lia.cache
