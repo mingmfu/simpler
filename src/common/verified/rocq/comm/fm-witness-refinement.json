@@ -1,0 +1,26 @@
+{
+  "namespace": "SimplerCommBarrier",
+  "modules": [
+    "CommHigh",
+    "CommLow"
+  ],
+  "theorems": [
+    "CommHigh.step_preserves_wf",
+    "CommHigh.count_bounded",
+    "CommHigh.phase_requires_full_generation",
+    "CommHigh.reentry_fresh_generation",
+    "CommHigh.unmap_is_last",
+    "CommLow.low_step_correspondence",
+    "CommLow.low_step_preserves_wf"
+  ],
+  "source_files": [
+    "CommHigh.v",
+    "CommLow.v",
+    "Extract.v",
+    "oracle_main.ml"
+  ],
+  "compile_order": [
+    "CommHigh.v",
+    "CommLow.v"
+  ]
+}

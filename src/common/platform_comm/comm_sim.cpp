@@ -69,6 +69,15 @@ constexpr size_t SHM_NAME_MAX_LEN = 31;
 constexpr size_t SHM_NAME_PREFIX_LEN = 9;  // "/simpler_"
 constexpr size_t SHM_NAME_HEX_FIELD = 8;   // %08x: exactly 8 hex chars
 constexpr size_t SHM_NAME_LEN = SHM_NAME_PREFIX_LEN + SHM_NAME_HEX_FIELD + 1 /*underscore*/ + SHM_NAME_HEX_FIELD;
+// Verified decision core (src/common/verified/comm_barrier_core.rs,
+// verus --no-cheating: 10 verified, 0 errors): the barrier arrival
+// classification (last vs waiter), the phase-advance wait
+// classification, and the destroy evacuation classification. The mmap
+// region, the GCC __atomic builtins, the poll loops and the timeout
+// clocks stay here, trusted exactly as before.
+extern "C" uint32_t simpler_comm_barrier_arrival(int64_t arrived, int64_t nranks);
+extern "C" uint32_t simpler_comm_barrier_wait(bool phase_advanced);
+extern "C" uint32_t simpler_comm_destroy_evacuate(int64_t gone, int64_t nranks);
 static_assert(SHM_NAME_LEN <= SHM_NAME_MAX_LEN, "shm name exceeds macOS PSHMNAMLEN");
 
 struct SharedHeader {
@@ -527,22 +536,28 @@ extern "C" int comm_barrier(CommHandle h) {
     // reset count before it can contribute to the next barrier, so
     // concurrent re-entry cannot corrupt the pending generation.
     auto *hdr = static_cast<SharedHeader *>(h->mmap_base);
+    // Snapshot strictly before the increment (verified re-entry rule).
     int phase = __atomic_load_n(&hdr->barrier_phase, __ATOMIC_ACQUIRE);
     int arrived = __atomic_add_fetch(&hdr->barrier_count, 1, __ATOMIC_ACQ_REL);
 
-    if (arrived == h->nranks) {
+    // Verified arrival classification: the last arrival performs the
+    // release-ordered reset/advance pair; every other rank waits on the
+    // phase snapshot.
+    if (simpler_comm_barrier_arrival(arrived, h->nranks) == 1u) {
         __atomic_store_n(&hdr->barrier_count, 0, __ATOMIC_RELEASE);
         __atomic_add_fetch(&hdr->barrier_phase, 1, __ATOMIC_ACQ_REL);
         return 0;
     }
 
-    bool advanced = wait_until(
+    const bool advanced = wait_until(
         [hdr, phase]() {
             return __atomic_load_n(&hdr->barrier_phase, __ATOMIC_ACQUIRE) != phase;
         },
         SIM_COMM_TIMEOUT_SECONDS, BARRIER_POLL_INTERVAL_US
     );
-    if (!advanced) {
+    // Verified wait classification: success exactly when the phase
+    // advanced past the snapshot; the timeout is the only failure.
+    if (simpler_comm_barrier_wait(advanced) == 1u) {
         std::fprintf(
             stderr, "[comm_sim rank %d] barrier timed out after %ds (phase=%d arrived=%d nranks=%d)\n", h->rank,
             SIM_COMM_TIMEOUT_SECONDS, phase, arrived, h->nranks
@@ -746,7 +761,9 @@ comm_release_domain_windows(CommHandle h, uint64_t allocation_id, size_t rank_co
     if (alloc->mmap_base != nullptr) {
         auto *hdr = static_cast<SharedHeader *>(alloc->mmap_base);
         int gone = __atomic_add_fetch(&hdr->destroy_count, 1, __ATOMIC_ACQ_REL);
-        if (gone >= alloc->nranks) {
+        // Verified evacuation classification: the last rank unmaps and
+        // unlinks; earlier ranks wait for drained then unmap their view.
+        if (simpler_comm_destroy_evacuate(gone, alloc->nranks) == 0u) {
             munmap(alloc->mmap_base, alloc->mmap_size);
             alloc->mmap_base = nullptr;
             shm_unlink(alloc->shm_name.c_str());

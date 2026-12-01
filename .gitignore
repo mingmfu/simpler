@@ -133,3 +133,13 @@ src/common/verified/rocq/control/*.cmx
 src/common/verified/rocq/control/*.o
 src/common/verified/rocq/control/control_low.*
 src/common/verified/rocq/control/.lia.cache
+src/common/verified/rocq/comm/*.vo
+src/common/verified/rocq/comm/*.vos
+src/common/verified/rocq/comm/*.vok
+src/common/verified/rocq/comm/*.glob
+src/common/verified/rocq/comm/.*.aux
+src/common/verified/rocq/comm/*.cmi
+src/common/verified/rocq/comm/*.cmx
+src/common/verified/rocq/comm/*.o
+src/common/verified/rocq/comm/comm_low.*
+src/common/verified/rocq/comm/.lia.cache

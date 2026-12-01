@@ -124,6 +124,13 @@ function(simpler_link_payload_reconcile_core target mode)
         payload_reconcile_core.rs payload_reconcile_ffi.rs)
 endfunction()
 
+# The Verus-verified comm_sim shared-memory decisions (the sense-
+# reversing barrier and the destroy evacuation in platform_comm).
+function(simpler_link_comm_barrier_core target mode)
+    _simpler_link_verus_component(${target} ${mode} comm_barrier
+        comm_barrier_core.rs comm_barrier_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
@@ -132,4 +139,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_group_mailbox_core(${target} ${mode})
     simpler_link_ring_alloc_core(${target} ${mode})
     simpler_link_payload_reconcile_core(${target} ${mode})
+    simpler_link_comm_barrier_core(${target} ${mode})
 endfunction()
