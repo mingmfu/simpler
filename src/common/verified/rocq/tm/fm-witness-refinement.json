@@ -1,0 +1,15 @@
+{
+  "namespace": "SimplerTensorMap",
+  "modules": ["TmHigh", "TmLow"],
+  "theorems": [
+    "TmHigh.survivors_are_uncovered",
+    "TmHigh.survivor_count",
+    "TmHigh.erase_removes_owner_only",
+    "TmHigh.bucket_dropped_iff_zero",
+    "TmHigh.report_keeps_all_overlaps",
+    "TmLow.low_agrees_with_high",
+    "TmLow.low_erase_keeps_outer"
+  ],
+  "source_files": ["TmHigh.v", "TmLow.v", "Extract.v", "oracle_main.ml"],
+  "compile_order": ["TmHigh.v", "TmLow.v"]
+}

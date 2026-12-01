@@ -173,3 +173,13 @@ src/common/verified/rocq/transport/*.cmx
 src/common/verified/rocq/transport/*.o
 src/common/verified/rocq/transport/tp_low.*
 src/common/verified/rocq/transport/.lia.cache
+src/common/verified/rocq/tm/*.vo
+src/common/verified/rocq/tm/*.vos
+src/common/verified/rocq/tm/*.vok
+src/common/verified/rocq/tm/*.glob
+src/common/verified/rocq/tm/.*.aux
+src/common/verified/rocq/tm/*.cmi
+src/common/verified/rocq/tm/*.cmx
+src/common/verified/rocq/tm/*.o
+src/common/verified/rocq/tm/tm_low.*
+src/common/verified/rocq/tm/.lia.cache

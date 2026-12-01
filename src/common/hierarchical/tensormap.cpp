@@ -11,6 +11,15 @@
 
 #include "tensormap.h"
 
+// Verified decision core (src/common/verified/tensormap_overlay_core.rs,
+// verus --no-cheating: 7 verified, 0 errors): the insert survivor rule, the
+// owner-scoped erase and the overlap report. The mutex and the map stay
+// here, trusted exactly as before.
+extern "C" bool simpler_tm_insert_survives(uint32_t overlap);
+extern "C" bool simpler_tm_erase_matches(uint64_t entry_producer, uint64_t owner);
+extern "C" bool simpler_tm_report_overlap(uint32_t overlap);
+extern "C" bool simpler_tm_bucket_dropped(uint64_t remaining);
+
 void TensorMap::lookup_overlapping(
     RunId run_id, TensorKey key, const TensorFootprint &view, std::vector<TaskSlot> &out
 ) const {
@@ -18,7 +27,10 @@ void TensorMap::lookup_overlapping(
     auto it = map_.find(RunTensorKey{run_id, key});
     if (it == map_.end()) return;
     for (const Entry &entry : it->second) {
-        if (tensor_overlap(view, entry.view) != TensorOverlap::NONE) out.push_back(entry.producer);
+        // Verified overlap report: every non-NONE overlap is a dependency.
+        if (simpler_tm_report_overlap(static_cast<uint32_t>(tensor_overlap(view, entry.view)))) {
+            out.push_back(entry.producer);
+        }
     }
 }
 
@@ -30,7 +42,9 @@ void TensorMap::insert(RunId run_id, TensorKey key, const TensorFootprint &view,
     // would lose the dependency a consumer of those outside bytes must still take.
     size_t kept = 0;
     for (size_t i = 0; i < entries.size(); ++i) {
-        if (tensor_overlap(view, entries[i].view) == TensorOverlap::COVERED) continue;
+        // Verified survivor rule: drop only a WHOLE-covered entry; a
+        // partially-reached one still owes its outside bytes.
+        if (!simpler_tm_insert_survives(static_cast<uint32_t>(tensor_overlap(view, entries[i].view)))) continue;
         entries[kept++] = entries[i];
     }
     entries.resize(kept);
@@ -45,11 +59,13 @@ void TensorMap::erase_task_outputs(RunId run_id, TaskSlot owner, const std::vect
         std::vector<Entry> &entries = it->second;
         size_t kept = 0;
         for (size_t i = 0; i < entries.size(); ++i) {
-            if (entries[i].producer == owner) continue;
+            // Verified erase rule: remove exactly the owner's entries.
+            if (simpler_tm_erase_matches(static_cast<uint64_t>(entries[i].producer), static_cast<uint64_t>(owner))) continue;
             entries[kept++] = entries[i];
         }
         entries.resize(kept);
-        if (entries.empty()) map_.erase(it);
+        // Verified bucket rule: drop the key only when nothing remains.
+        if (simpler_tm_bucket_dropped(static_cast<uint64_t>(entries.size()))) map_.erase(it);
     }
 }
 

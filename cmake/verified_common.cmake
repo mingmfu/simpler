@@ -148,6 +148,12 @@ function(simpler_link_task_lifecycle_core target mode)
         task_lifecycle_core.rs task_lifecycle_ffi.rs)
 endfunction()
 
+# The Verus-verified tensor-map overlay bookkeeping.
+function(simpler_link_tensormap_overlay_core target mode)
+    _simpler_link_verus_component(${target} ${mode} tensormap_overlay
+        tensormap_overlay_core.rs tensormap_overlay_ffi.rs)
+endfunction()
+
 # The Verus-verified MPI transport credit gate and the remote-endpoint
 # exchange classification.
 function(simpler_link_transport_credit_core target mode)
@@ -167,4 +173,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_host_log_core(${target} ${mode})
     simpler_link_task_lifecycle_core(${target} ${mode})
     simpler_link_transport_credit_core(${target} ${mode})
+    simpler_link_tensormap_overlay_core(${target} ${mode})
 endfunction()
