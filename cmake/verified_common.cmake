@@ -141,6 +141,13 @@ function(simpler_link_host_log_core target mode)
         host_log_core.rs host_log_ffi.rs)
 endfunction()
 
+# The Verus-verified hierarchical task-lifecycle decisions (the coupled
+# types/scheduler/orchestrator P0 group).
+function(simpler_link_task_lifecycle_core target mode)
+    _simpler_link_verus_component(${target} ${mode} task_lifecycle
+        task_lifecycle_core.rs task_lifecycle_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
@@ -151,4 +158,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_payload_reconcile_core(${target} ${mode})
     simpler_link_comm_barrier_core(${target} ${mode})
     simpler_link_host_log_core(${target} ${mode})
+    simpler_link_task_lifecycle_core(${target} ${mode})
 endfunction()

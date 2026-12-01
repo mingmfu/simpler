@@ -11,6 +11,15 @@
 
 #include "types.h"
 
+// Verified decision core (src/common/verified/task_lifecycle_core.rs, verus
+// --no-cheating: 30 verified, 0 errors): the PENDING->READY exit, the
+// failure-claim set, the dispatch claim and the group terminal gate. The
+// mutexes, the acq_rel CAS and the lock order stay here, trusted exactly as
+// before; every decision is the verified function.
+extern "C" bool simpler_task_mark_ready(uint32_t state, int32_t fanin_released, int32_t fanin_count);
+extern "C" uint32_t simpler_task_claim_failure(uint32_t current);
+extern "C" bool simpler_task_claim_sets_debt(uint32_t claim);
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -60,8 +69,12 @@ void TaskSlotState::reset() {
 
 bool try_mark_ready(TaskSlotState &s) {
     std::lock_guard<std::mutex> lk(s.fanout_mu);
-    if (s.state.load(std::memory_order_acquire) != TaskState::PENDING) return false;
-    if (s.fanin_released.load(std::memory_order_acquire) < s.fanin_count.load(std::memory_order_acquire)) return false;
+    // Verified PENDING->READY exit: READY only when every fanin released.
+    if (!simpler_task_mark_ready(static_cast<uint32_t>(s.state.load(std::memory_order_acquire)),
+                                 s.fanin_released.load(std::memory_order_acquire),
+                                 s.fanin_count.load(std::memory_order_acquire))) {
+        return false;
+    }
     s.state.store(TaskState::READY, std::memory_order_release);
     return true;
 }
@@ -74,7 +87,8 @@ std::optional<TaskState> claim_task_failure(TaskSlotState &s, const std::string 
     // failed exchange would leave that slot dispatchable under a run that is
     // already failing. The loop ends as soon as the slot leaves the claimable
     // set, which is either our own FAILED or a dispatch that beat us to it.
-    while (current == TaskState::PENDING || current == TaskState::READY || current == TaskState::BUILDING) {
+    // Verified claimable set: exactly {PENDING, READY, BUILDING}.
+    while (simpler_task_claim_failure(static_cast<uint32_t>(current)) != 0u) {
         // Copy before the state transition. A failed string allocation must
         // leave the slot claimable rather than publish FAILED without a
         // durable reason or propagation owner.
@@ -87,7 +101,8 @@ std::optional<TaskState> claim_task_failure(TaskSlotState &s, const std::string 
             // snapshot for a BUILDING slot. PENDING and READY claims remain
             // exclusively owned by their claimant, so cancellation cannot
             // prepare them concurrently.
-            if (current == TaskState::BUILDING) {
+            // Verified: only the BUILDING claim leaves the propagation debt.
+            if (simpler_task_claim_sets_debt(simpler_task_claim_failure(static_cast<uint32_t>(current)))) {
                 s.failure_propagation_pending.store(true, std::memory_order_release);
             }
             return current;

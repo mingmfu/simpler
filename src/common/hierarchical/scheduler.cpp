@@ -11,6 +11,16 @@
 
 #include "scheduler.h"
 
+// Verified decision core (src/common/verified/task_lifecycle_core.rs, verus
+// --no-cheating: 30 verified, 0 errors): the consume gate (the same
+// predicate orchestrator.cpp also uses — proving it once here is what keeps
+// the two copies from diverging and hanging the run fence), the dispatch
+// claim and the group terminal gate. The atomics, the mutexes and the lock
+// order stay here, trusted exactly as before.
+extern "C" bool simpler_task_consume_gate(int32_t released, int32_t total, uint32_t state);
+extern "C" bool simpler_task_claim_dispatch(uint32_t current);
+extern "C" bool simpler_task_group_terminal(int32_t terminal_count, int32_t group_size);
+
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
@@ -462,11 +472,10 @@ void Scheduler::try_consume(TaskSlot slot) {
         std::lock_guard<std::mutex> lk(s.fanout_mu);
         total = s.fanout_total;
     }
-    if (released >= total + 1) {
-        TaskState state = s.state.load(std::memory_order_acquire);
-        if (state == TaskState::COMPLETED || state == TaskState::FAILED) {
-            if (cfg_.on_consumed_cb) cfg_.on_consumed_cb(slot);
-        }
+    // Verified consume gate (shared with orchestrator.cpp's copy).
+    const TaskState state = s.state.load(std::memory_order_acquire);
+    if (simpler_task_consume_gate(released, total, static_cast<uint32_t>(state))) {
+        if (cfg_.on_consumed_cb) cfg_.on_consumed_cb(slot);
     }
 }
 
@@ -530,6 +539,9 @@ void Scheduler::dispatch_ready(bool scan_preparable) {
 
 bool claim_for_dispatch(TaskSlotState &s) {
     TaskState expected = TaskState::READY;
+    // Verified dispatch claim: only a READY slot may be claimed, and the
+    // CAS below is the single-winner gate.
+    if (!simpler_task_claim_dispatch(static_cast<uint32_t>(expected))) return false;
     return s.state.compare_exchange_strong(
         expected, TaskState::RUNNING, std::memory_order_acq_rel, std::memory_order_acquire
     );

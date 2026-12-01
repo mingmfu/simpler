@@ -1,0 +1,18 @@
+{
+  "namespace": "SimplerTaskLifecycle",
+  "modules": ["TaskHigh", "TaskLow"],
+  "theorems": [
+    "TaskHigh.step_preserves_wf",
+    "TaskHigh.fanin_bounded",
+    "TaskHigh.ready_requires_all_fanins",
+    "TaskHigh.consume_requires_terminal",
+    "TaskHigh.claim_failure_from_claimable",
+    "TaskHigh.dispatch_from_ready",
+    "TaskHigh.decrement_guarded",
+    "TaskHigh.fanout_gate_bound",
+    "TaskLow.low_step_correspondence",
+    "TaskLow.low_step_preserves_wf"
+  ],
+  "source_files": ["TaskHigh.v", "TaskLow.v", "Extract.v", "oracle_main.ml"],
+  "compile_order": ["TaskHigh.v", "TaskLow.v"]
+}

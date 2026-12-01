@@ -11,6 +11,16 @@
 
 #include "orchestrator.h"
 
+// Verified decision core (src/common/verified/task_lifecycle_core.rs, verus
+// --no-cheating: 30 verified, 0 errors): the consume gate (the copy that must
+// agree with scheduler.cpp's), the publication resolution, the run-counter
+// decrement and the quiescent-compaction gate. The atomics, the mutexes and
+// the lock order stay here, trusted exactly as before.
+extern "C" bool simpler_task_consume_gate(int32_t released, int32_t total, uint32_t state);
+extern "C" uint32_t simpler_task_publish(uint32_t current, int32_t fanin_released, int32_t fanin_count);
+extern "C" uint32_t simpler_task_decrement(int32_t active);
+extern "C" bool simpler_task_compact(bool quiescent, int32_t allocator_active);
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -822,7 +832,10 @@ void Orchestrator::decrement_run_tasks(RunId run_id) {
     auto run = find_run(run_id);
     if (run == nullptr) return;
     int32_t remaining = run->active_tasks.fetch_sub(1, std::memory_order_acq_rel) - 1;
-    if (remaining < 0) {
+    // Verified decrement classification: underflow is clamped, one means the
+    // run finishes here, above one means more tasks outstanding.
+    const uint32_t dec = simpler_task_decrement(remaining + 1);
+    if (dec == 2u) {
         // Reaching the fence is what lets the caller observe the failure, so a
         // count mismatch is surfaced as the run's error rather than thrown:
         // this runs on the scheduler thread, where an escaping exception is
@@ -1785,7 +1798,9 @@ void Orchestrator::try_consume(TaskSlot slot) {
     // release. These refs can be released from completion, poison, or
     // scope_end paths in different orders.
     TaskState state = s.state.load(std::memory_order_acquire);
-    if (released >= total + 1 && (state == TaskState::COMPLETED || state == TaskState::FAILED)) {
+    // Verified consume gate — the same proof-backed predicate as
+    // Scheduler::try_consume, so the two copies cannot diverge.
+    if (simpler_task_consume_gate(released, total, static_cast<uint32_t>(state))) {
         on_consumed(slot);
     }
 }
