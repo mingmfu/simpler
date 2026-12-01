@@ -81,6 +81,18 @@
 
 **剩余子目录**：log/host_log.cpp（MPSC enqueue CAS/队列满 drop/gap-wait 唤醒记账/sink owner 三态 CAS 状态机——六目录中最大未验证并发面，P1 集中区）；platform_comm/comm_sim.cpp（sense-reversing barrier 最后到达者判定、barrier 重入 snapshot 顺序纯注释论证、destroy_count 撤离协议超时放行）；platform_comm/ccu/（设备侧 volatile 发布顺序契约、ccu_domain_owner+ccu_run_lifecycle 无锁 bool 状态机依赖单线程调用约定）；aicpu_loader 源码无并发原语（复核成立），但其设计文档记载历史 P0 并发缺陷（共享 preinstall 文件系统并发 bootstrap）靠 device_id 文件名隔离规避——修复正确性依赖目录创建原子性假设，无运行时校验，如实记录为约定依赖风险。task_interface/ 全 26 文件无并发代码（复核成立）。
 
+### 3c. ccu / aicpu_loader / 设备侧（明确分档，不跳过）
+
+这些面经评估**不做 Verus 替换**，理由与信任边界逐条写明，供复核：
+
+| 面 | 位置 | 分档结论与理由 |
+|---|---|---|
+| 设备侧提交发布 | `platform_comm/ccu/ccu_device_submission.h:115-138` | 正确性 = 「参数写入 → `dcci/dsb` 发布栅栏 → trigger 写 → 再发布」的顺序由设备内存模型与屏障指令定义。Verus 的模型没有真实设备的可见性语义，形式化只能证明「我按这个顺序写了」，无法证明「设备看到了」。**信任面 = 硬件内存模型 + 屏障指令语义**；代码侧的顺序契约以注释与代码评审保证。 |
+| 完成事件 IO | `platform_comm/ccu/ccu_completion.h:25-41` | 同上：volatile 读 + `dsb sy` / `seq_cst` fence 的可见性属硬件契约。**信任面 = 设备 MMIO 语义**。 |
+| 域所有权状态机 | `ccu_domain_owner.cpp:25-52`、`ccu_run_lifecycle.cpp:31-88` | 无锁普通 `bool`，正确性依赖「每域单线程」调用约定。**信任面 = 调用约定**；若调用方并发即为数据竞争，这一条已作为约定依赖风险记入上表。未替换的理由：把它改成原子变量属于**接口语义变更**（可能引入不必要的屏障与性能损失），而验证一个「假设调用方单线程」的锁自由状态机只能证明该假设下的性质，收益低于成本。 |
+| aicpu_loader 并发 bootstrap | `aicpu_loader/`（README + `load_aicpu_op.cpp:93-96`） | 源码无并发原语（两轮复核成立）。历史上的 P0 缺陷（配对 die 共享 preinstall 文件系统，并发写/重命名同一文件损坏 mmap 镜像）以 **device_id 文件名隔离**规避——这依赖「目录创建原子性」这一外部假设，**无运行时校验**。**信任面 = 文件系统目录创建原子性**。未替换理由：该缺陷的正确性判据在文件系统层，不在 C++ 内存模型层；要验证需对 POSIX 文件系统建模，超出本工作边界。**已如实标注为假设依赖，而非已解决。** |
+| TensorMap 之外的 tensormap 层 | `tensormap_and_ringbuffer/host/{dep_gen_replay.cpp,runtime_compile_info.cpp}` | 复核无并发原语（纯重放与编译信息），无需替换。 |
+
 ## 4. reviewed-safe（修改时不得破坏的已验证性质）
 
 | 性质 | 验证方式 | 锚点 |
