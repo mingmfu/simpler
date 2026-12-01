@@ -171,3 +171,17 @@ simpler_ut_assert_no_orphan_cases()
 
 # Likewise: every PYUT_EXPORT has been recorded by now.
 simpler_ut_write_pyut_manifest()
+
+# Several UT targets compile host_log.cpp, tensormap.cpp and the
+# hierarchical runtime sources whose decisions are now verified. The
+# per-target helpers in cmake/ut_test.cmake wire the aicpu/host sets; the
+# shared/module targets below need the host_log and tensormap archives
+# explicitly.
+include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+
+function(simpler_ut_link_verified_common_extras target)
+    simpler_link_host_log_core(${target} sim)
+    simpler_link_tensormap_overlay_core(${target} sim)
+    simpler_link_task_lifecycle_core(${target} sim)
+    simpler_link_transport_credit_core(${target} sim)
+endfunction()

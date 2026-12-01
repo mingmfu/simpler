@@ -71,6 +71,12 @@ function(simpler_ut_add_target)
     simpler_link_graph_sources(${T_NAME} sim ${T_SOURCES})
     include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
     simpler_link_verified_common(${T_NAME} sim)
+    simpler_link_host_log_core(${T_NAME} sim)
+    simpler_link_tensormap_overlay_core(${T_NAME} sim)
+    simpler_link_task_lifecycle_core(${T_NAME} sim)
+    simpler_link_transport_credit_core(${T_NAME} sim)
+    simpler_link_comm_barrier_core(${T_NAME} sim)
+    simpler_link_payload_reconcile_core(${T_NAME} sim)
 
     # Record which case files this target consumed, so the directory's glob
     # knows what is already declared and takes only the rest.
@@ -400,6 +406,13 @@ endfunction()
 function(simpler_ut_plain_case src)
     string(REGEX REPLACE "\\.cpp$" "" _name "${src}")
     simpler_ut_add_target(NAME ${_name} SOURCES ${src} ${ARGN})
+    include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+    simpler_link_verified_common_host(${_name} sim)
+    simpler_link_tensormap_overlay_core(${_name} sim)
+    simpler_link_task_lifecycle_core(${_name} sim)
+    simpler_link_transport_credit_core(${_name} sim)
+    simpler_link_comm_barrier_core(${_name} sim)
+    simpler_link_payload_reconcile_core(${_name} sim)
 endfunction()
 
 # Several cases of one kind, declared together.

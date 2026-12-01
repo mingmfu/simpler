@@ -34,6 +34,8 @@ foreach(consumer host_log_unload_consumer host_log_consumer)
     )
     target_include_directories(test_${consumer} PRIVATE ${SIMPLER_LOG_DIR} ${SIMPLER_LOG_DIR}/include)
     target_link_libraries(test_${consumer} PRIVATE pthread)
+    include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+    simpler_link_host_log_core(test_${consumer} sim)
 endforeach()
 
 log_case(test_host_log_dso_unload.cpp
@@ -61,6 +63,8 @@ target_include_directories(test_strace_consumer PRIVATE ${log_includes})
 target_compile_options(test_strace_consumer PRIVATE -fvisibility=hidden
     $<$<CXX_COMPILER_ID:GNU>:-fno-gnu-unique>)
 target_link_libraries(test_strace_consumer PRIVATE pthread)
+include("${SIMPLER_SRC}/../cmake/verified_common.cmake")
+simpler_link_host_log_core(test_strace_consumer sim)
 log_case(test_strace_lifetime.cpp
     DEFINES TEST_STRACE_CONSUMER_PATH="$<TARGET_FILE:test_strace_consumer>"
     LINK ${CMAKE_DL_LIBS} DEPENDS test_strace_consumer TIMEOUT 15)
