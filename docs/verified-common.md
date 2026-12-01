@@ -63,21 +63,30 @@ each stage are in the repository.
 | 6. Refinement | Rocq 9.2 | A `High`/`Low` pair: `High` is the abstract state machine, `Low` is the physical encoding, plus `Extract.v` and an `oracle_main.ml` that replays the decision table. Every theorem must be *Closed under the global context* (`Print Assumptions`). |
 | 7. Evidence | `refactor_prove` + integrity re-check | `THEOREMS_CHECKED` and a 27-artefact evidence pack whose every file hash is recomputed. |
 
-### Stage 2 is where the models earn their keep
+### What stage 2 actually contributed
 
-The bounded check is not decoration. Two examples from this work:
+Being precise about attribution, because it decides how much the bounded check is worth
+here: **in this work the models did not directly find a C++ bug.** The two defects that
+matter most were found elsewhere, and the record should say so:
 
-- **Mailbox tail double-advance** (a real bug): a model of the MPSC pop decision exposed
-  that `new_tail` was already `t+1` and then advanced again. The C++ fix came from the
-  model, and the regression is now covered by an 8-producer × 200-message smoke that
-  reports `dup=0 missing=0`.
-- **Consume-gate duplication**: the mutation model showed that two independent copies of
-  `released >= fanout_total + 1` existed (`scheduler.cpp` and `orchestrator.cpp`). Since a
-  drift between them leaves `active_tasks` permanently non-zero and hangs the run fence,
-  the gate is now proved once and called from both sites.
+- **Mailbox `tail` double-advance** (a real bug) was found by the 8-producer ×
+  200-message concurrency smoke reporting a duplicated consumption, not by a model. The
+  fix removed the second advance and the smoke now reports `dup=0 missing=0`.
+- **Consume-gate duplication** was found by the read-only call-site inventory (two
+  independent copies of `released >= fanout_total + 1` in `scheduler.cpp:465` and
+  `orchestrator.cpp:1788`), not by a model. A drift between them leaves `active_tasks`
+  permanently non-zero and hangs the run fence, so the gate is now proved once and called
+  from both sites.
 
-Every `check` run in this work included a negative control. Representative mutants and
-their verdicts:
+What stage 2 *did* contribute is real but narrower: it forced the guard discipline into
+an explicit, machine-readable form; it rejected three of my own models before I could
+mistake them for evidence (see the `wait_until requires holding the mutex` and
+`use set to specify the new predicate value` rejections); and — with one caught mutant per
+protocol — it established that each model is *discriminating*, i.e. that a
+`NO_VIOLATION_IN_MODEL` verdict there means something. That last property is what makes
+the check output citable at all, and it is not something a code review gives you.
+
+Representative mutants and their verdicts:
 
 | Model | Mutant | Verdict |
 |---|---|---|
@@ -249,12 +258,15 @@ The verified layer is additive in four concrete senses:
    `.so` files. `VERUS_ROOT` is required only for a build from source, exactly like any
    other toolchain dependency.
 
-4. **No behaviour change except where a bug was found.** Every replacement was validated by
-   the repository's own C++ GoogleTest suite (see §6) and by a decision-table smoke per
-   component. Three replacements *did* change behaviour, and each is a bug fix recorded in
-   `issue.md`: the MPSC `tail` double-advance, the ring `depart` post-increment
-   comparison in the executable model, and the `admits` predicate gaining its missing
-   "unpoisoned" conjunct.
+4. **No shipped behaviour change.** Every replacement was validated by the repository's own
+   C++ GoogleTest suite (see §6) and by a decision-table smoke per component, and no
+   replacement altered a verdict the original C++ would have produced. Three corrections
+   landed during the work, and it is worth being exact about their scope: the MPSC `tail`
+   double-advance was a defect *introduced by my own replacement* and removed before the
+   commit (net zero change against the original); the ring `depart` comparison and the
+   `admits` predicate were corrected in the *models* (the executable oracle and the Rocq
+   State/Machine), not in the shipped paths — the C++ behaviour there is unchanged and the
+   verified functions reproduce it.
 
 ### 4.4 Where the archives land
 
