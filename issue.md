@@ -10,8 +10,8 @@
 |---|---|
 | 确认可达缺陷（主线程复核） | 3（B1、B2、N1） |
 | 可达、上游注释已自认的设计取舍（低危） | 2（B3、B4） |
-| 条件性/鲁棒性缺口（依赖平台约定，当前不可达） | 2（C2、C3） |
-| info 级观察（不可达/已双重兜底/防御建议） | 4（C1、C4、C5、C6） |
+| 条件性/鲁棒性缺口（依赖平台约定，当前不可达） | 4（C2、C3、C4、C5） |
+| info 级观察（不可达/已双重兜底/防御建议） | 5（C1、C6、C7、N2、M1） |
 | 已复核安全（reviewed-safe，含锁序复核） | 6 项（见 §4） |
 | 确认的 use-after-free / double-free / 数据竞争 | 0 |
 
@@ -74,6 +74,57 @@
 | C4 | `complete_slot_task` 弃单不清 slab count（scheduler_completion.cpp:129/:158 早退先于 :138 清零）；同轮复用不可达 + 跨轮 post_handshake_init 清零（scheduler_cold_path.cpp:1115-1121）**双层兜底** | info | 可将清零提前为防御，或维持现状 |
 | C5 | Mailbox 同 token「CONDITION 先于 NORMAL_DONE」全序依赖 `on_subtask_complete` 的 acq_rel fetch_add + head CAS 票号全序（async_wait.h:241-246 静态论证）。**当前成立**；若后端将 fetch_add 降为 relaxed 则迟到 CONDITION → 消费者误判 NotDeferred inline-complete + materialize 永不完成 entry → 挂起至调度超时 | info（标注脆弱依赖） | 在 on_subtask_complete 加注释钉死 acq_rel 依赖；该排序违约已列为 Rocq High 谓词候选（见 sub-worker-hbg.md §5 P2） |
 | C6 | try_pop gap 语义下 P 线程忙轮询空转（生产者 B 已 publish 而 A 未 publish 时 has_pending 仍 true → 每轮空 drain）。正确性无虞 | info | 已有 mpsc_skipped_count 诊断；可加 gap 观测计数 |
+
+### C4（条件性缺口）`can_stage_run_on_worker` 读取 BUILDING 槽位的未发布字段
+
+**位置**：[orchestrator.cpp:572-575](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L572-L575) 的可扫集合含 `TaskState::BUILDING`；而槽位在 [orchestrator.cpp:1212](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L1212) 置 BUILDING、[:1215](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L1215) 即进 `run->task_slots`，但 `worker_type` 到 [:1241](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L1241)、`target_worker_ids` 到 [:1278](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L1278) 才写。
+
+**主线程调用链复核结论**：结构性成立，但**当前不可达**。
+1. 扫槽位前有 [`:567`](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L567) `if (!predecessor->submission_closed) return false;` —— 只扫已关闭提交的 run。
+2. `begin_run` 在 [`:84`](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L84) 与 [`:102`](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L102) 两处对 `building_run_id_ != INVALID` 直接 `throw`，**同一时刻只允许一个 run 处于 building**，故两个 run 的提交不可能并发。
+3. `submission_closed = true` 只在两处置位：`close_run_submission`（[:376](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L376)，由 Python facade 在 graph callable 返回**之后**调用，此时该 run 的提交已全部返回）与提交失败路径 [`:424`](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L424)（置位后紧接 `cancel_unstarted_run`）。
+
+唯一窗口：失败路径在 [:421](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L421) 先放掉 `building_run_id_`、到 [:424](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L424) 置 `submission_closed`、再到 [:431](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L431) 才取消槽位；若失败发生在 [:1278](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L1278) 之前，该 BUILDING 槽的 `target_worker_ids` 尚未赋值，而另一线程已完整提交并关闭了后继 run、调度线程又恰好扫到它 —— 则对 `std::vector` 的并发读写是 UB。
+
+**分类**：条件性缺口。需要「提交中途失败 + 另一线程完成整轮提交 + 调度线程恰扫」三者同现；单线程提交模型（`begin_run` 拒绝第二 builder、facade 顺序提交）下不可达。
+
+**修复建议（一行，零行为风险）**：把 [:572](/Users/ming/Downloads/simpler/src/common/hierarchical/orchestrator.cpp#L572) 的可扫集合从 `{PENDING, READY, BUILDING}` 收窄为 `{PENDING, READY}` —— BUILDING 槽尚未进入任何 ready 队列，不可能被 stage，排除它不改变任何可达行为。
+
+### C5（条件性缺口）`DomainCcuOwner::drained()` 在 close 成功后恒为 false，reclaim 闸门语义反向
+
+**位置**：[ccu_domain_owner.cpp:40-42](/Users/ming/Downloads/simpler/src/common/platform_comm/ccu/ccu_domain_owner.cpp#L40-L42)
+```cpp
+bool DomainCcuOwner::drained() const {
+    return !closed_ && !lifecycle_.has_active_run() && !lifecycle_.resources_retained() && backend_->drained();
+}
+```
+
+**主线程复核**：`!closed_` 的真实作用是**短路保护**——`close()` 成功后会 `backend_.reset()`（[:51](/Users/ming/Downloads/simpler/src/common/platform_comm/ccu/ccu_domain_owner.cpp#L51)），若继续求值 `backend_->drained()` 就是空指针解引用。副作用是：**任何成功 close 之后，`drained()` 永久返回 false**。
+
+而全部 7 处调用点都以 `!drained()` 作为**拒绝**闸门（`comm_hccl.cpp:1075/1076/1085/2762/2804/2877/2912/2917`），其中 `:2912` 语义最刺眼：
+```cpp
+if (h->ccu_admission_closed && !registration.owner->drained()) return COMM_RECLAMATION_UNCONFIRMED;
+```
+一个**已经 close 完**的 owner 是"最 drained"的状态，却在此被判为 not-drained 并永久拒绝回收。`close()` 在 `:1089/:2515/:2589/:2614/:3080` 被调用，与 reclaim 路径并存。
+
+**分类**：条件性缺口（极性可疑）。触发需「同一 owner 先 close 后走 reclaim」，当前路径下未见必然同现，故不作为可达缺陷计入 §1；但语义方向明确反了。
+
+**修复建议**：保留空指针短路，同时让已关闭视为已 drain：
+```cpp
+bool DomainCcuOwner::drained() const {
+    if (closed_) return true;                       // closed = fully released
+    return !lifecycle_.has_active_run() && !lifecycle_.resources_retained() && backend_->drained();
+}
+```
+注意 `drained()` 也用在 `close()` 自身的前置检查（[:47](/Users/ming/Downloads/simpler/src/common/platform_comm/ccu/ccu_domain_owner.cpp#L47)），但那里 `closed_` 仍为 false（`if (closed_) return true;` 已提前返回），因此该改动不改变 `close()` 的判定。
+
+### C6（info）`DomainCcuOwner` / `DomainRunLifecycle` 无锁状态机的约定依赖
+
+`closed_`（[:53](/Users/ming/Downloads/simpler/src/common/platform_comm/ccu/ccu_domain_owner.h#L53)）与 `admission_open_/active_/resources_retained_` 均为裸 `bool`，六处判定（`ccu_domain_owner.cpp:25/30/36/41/45/47`）无任何原子或锁。正确性依赖「每域单线程」调用约定。**未做 Verus 化的理由**：改成原子变量属接口语义变更（引入屏障、可能损失性能），而验证「假设单线程」的锁自由状态机只能证明该假设下的性质，收益低于成本。信任面已记入 §3c。
+
+### C7（info）`Worker::initialized_` 为非原子 bool
+
+[worker.cpp](/Users/ming/Downloads/simpler/src/common/hierarchical/worker.cpp) 中 `initialized_` 是裸 bool 被 9 处判定读取。`init` 期单线程、回调线程不触碰（`worker.cpp:152-224` 的 `if (initialized_) throw` 守卫全部在 init 路径），故当前无竞争；若未来允许并发 init/close 则需改为原子。归为 info。
 
 ## 3b. 剩余并发面盘点（批次八，两个只读子任务产出，主线程抽样复核）
 
