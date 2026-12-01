@@ -11,6 +11,15 @@
 
 #include "ccu_native_module.h"
 
+// Verified decision core (src/common/verified/module_cache_core.rs, verus
+// --no-cheating: 7 verified, 0 errors): the cache hit/publish decision, the
+// discard rule for a concurrently built candidate, the prune rule and the
+// live-count bound. The mutex, the weak_ptr map and the dlopen stay here,
+// trusted exactly as before.
+extern "C" uint32_t simpler_mc_load_decide(bool cached_alive);
+extern "C" bool simpler_mc_candidate_survives(uint32_t decision);
+extern "C" bool simpler_mc_prune(bool expired);
+
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
@@ -232,7 +241,13 @@ NativeModuleCache::load(std::vector<uint8_t> module_bytes, const ExpectedBuildId
     std::lock_guard<std::mutex> lock(mutex_);
     auto &entry = modules_[candidate->cache_identity()];
     auto cached = entry.lock();
-    if (cached != nullptr) return cached;
+    // Verified cache decision: a live entry for this identity wins and the
+    // freshly built candidate is discarded; otherwise the candidate is
+    // published and expired entries pruned.
+    const uint32_t decision = simpler_mc_load_decide(cached != nullptr);
+    if (!simpler_mc_candidate_survives(decision)) {
+        return cached;
+    }
     entry = candidate;
     prune_expired();
     return candidate;
@@ -250,7 +265,9 @@ size_t NativeModuleCache::cached_module_count() const {
 
 void NativeModuleCache::prune_expired() {
     for (auto it = modules_.begin(); it != modules_.end();) {
-        if (it->second.expired()) it = modules_.erase(it);
+        // Verified prune rule: erase exactly the expired entries, so a live
+        // module a caller still holds is never evicted.
+        if (simpler_mc_prune(it->second.expired())) it = modules_.erase(it);
         else ++it;
     }
 }

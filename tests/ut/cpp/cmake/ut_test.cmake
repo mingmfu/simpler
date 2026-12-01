@@ -77,6 +77,7 @@ function(simpler_ut_add_target)
     simpler_link_transport_credit_core(${T_NAME} sim)
     simpler_link_comm_barrier_core(${T_NAME} sim)
     simpler_link_payload_reconcile_core(${T_NAME} sim)
+    simpler_link_module_cache_core(${T_NAME} sim)
 
     # Record which case files this target consumed, so the directory's glob
     # knows what is already declared and takes only the rest.
@@ -413,6 +414,7 @@ function(simpler_ut_plain_case src)
     simpler_link_transport_credit_core(${_name} sim)
     simpler_link_comm_barrier_core(${_name} sim)
     simpler_link_payload_reconcile_core(${_name} sim)
+    simpler_link_module_cache_core(${_name} sim)
 endfunction()
 
 # Several cases of one kind, declared together.

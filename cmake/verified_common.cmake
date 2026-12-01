@@ -148,6 +148,12 @@ function(simpler_link_task_lifecycle_core target mode)
         task_lifecycle_core.rs task_lifecycle_ffi.rs)
 endfunction()
 
+# The Verus-verified CCU native-module cache decisions.
+function(simpler_link_module_cache_core target mode)
+    _simpler_link_verus_component(${target} ${mode} module_cache
+        module_cache_core.rs module_cache_ffi.rs)
+endfunction()
+
 # The Verus-verified tensor-map overlay bookkeeping.
 function(simpler_link_tensormap_overlay_core target mode)
     _simpler_link_verus_component(${target} ${mode} tensormap_overlay
@@ -174,4 +180,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_task_lifecycle_core(${target} ${mode})
     simpler_link_transport_credit_core(${target} ${mode})
     simpler_link_tensormap_overlay_core(${target} ${mode})
+    simpler_link_module_cache_core(${target} ${mode})
 endfunction()

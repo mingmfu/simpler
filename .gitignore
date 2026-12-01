@@ -183,3 +183,13 @@ src/common/verified/rocq/tm/*.cmx
 src/common/verified/rocq/tm/*.o
 src/common/verified/rocq/tm/tm_low.*
 src/common/verified/rocq/tm/.lia.cache
+src/common/verified/rocq/mc/*.vo
+src/common/verified/rocq/mc/*.vos
+src/common/verified/rocq/mc/*.vok
+src/common/verified/rocq/mc/*.glob
+src/common/verified/rocq/mc/.*.aux
+src/common/verified/rocq/mc/*.cmi
+src/common/verified/rocq/mc/*.cmx
+src/common/verified/rocq/mc/*.o
+src/common/verified/rocq/mc/mc_low.*
+src/common/verified/rocq/mc/.lia.cache

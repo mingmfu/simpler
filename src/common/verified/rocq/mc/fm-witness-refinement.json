@@ -1,0 +1,15 @@
+{
+  "namespace": "SimplerModuleCache",
+  "modules": ["McHigh", "McLow"],
+  "theorems": [
+    "McHigh.prune_keeps_live",
+    "McHigh.prune_count",
+    "McHigh.kept_are_live",
+    "McHigh.publish_single",
+    "McHigh.discard_not_handed_out",
+    "McLow.low_agrees_with_high",
+    "McLow.low_prune_keeps_live"
+  ],
+  "source_files": ["McHigh.v", "McLow.v", "Extract.v", "oracle_main.ml"],
+  "compile_order": ["McHigh.v", "McLow.v"]
+}
