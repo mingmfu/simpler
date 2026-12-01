@@ -1,0 +1,16 @@
+{
+  "namespace": "SimplerTransportCredit",
+  "modules": ["TpHigh", "TpLow"],
+  "theorems": [
+    "TpHigh.step_preserves_wf",
+    "TpHigh.pending_bounded",
+    "TpHigh.unknown_ticket_noop",
+    "TpHigh.settle_returns_exact",
+    "TpHigh.poll_takes_only_queued",
+    "TpHigh.poll_none_intact",
+    "TpLow.low_step_correspondence",
+    "TpLow.low_step_preserves_wf"
+  ],
+  "source_files": ["TpHigh.v", "TpLow.v", "Extract.v", "oracle_main.ml"],
+  "compile_order": ["TpHigh.v", "TpLow.v"]
+}

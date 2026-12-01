@@ -148,6 +148,13 @@ function(simpler_link_task_lifecycle_core target mode)
         task_lifecycle_core.rs task_lifecycle_ffi.rs)
 endfunction()
 
+# The Verus-verified MPI transport credit gate and the remote-endpoint
+# exchange classification.
+function(simpler_link_transport_credit_core target mode)
+    _simpler_link_verus_component(${target} ${mode} transport_credit
+        transport_credit_core.rs transport_credit_ffi.rs)
+endfunction()
+
 # Wire the verified components into a host runtime target.
 function(simpler_link_verified_common_host target mode)
     simpler_link_credit_call_gate(${target} ${mode})
@@ -159,4 +166,5 @@ function(simpler_link_verified_common_host target mode)
     simpler_link_comm_barrier_core(${target} ${mode})
     simpler_link_host_log_core(${target} ${mode})
     simpler_link_task_lifecycle_core(${target} ${mode})
+    simpler_link_transport_credit_core(${target} ${mode})
 endfunction()

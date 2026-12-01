@@ -11,6 +11,16 @@
 
 #include "mpi_direct_transport.h"
 
+// Verified decision core (src/common/verified/transport_credit_core.rs, verus
+// --no-cheating: 18 verified, 0 errors): the outbound byte-credit gate, the
+// credit return guard, the poll classification and the exchange response
+// classification. The mutex, the condition variable, the clock and the MPI
+// calls stay here, trusted exactly as before.
+extern "C" uint32_t simpler_tp_byte_credit(uint64_t frame_bytes, uint64_t max_bytes, uint64_t pending);
+extern "C" bool simpler_tp_credit_return(bool known);
+extern "C" uint64_t simpler_tp_credit_after(uint64_t pending, uint64_t settled);
+extern "C" uint32_t simpler_tp_poll(bool has_frame, bool has_timeout, bool terminal, bool closed);
+
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -138,7 +148,11 @@ void MpiDirectTransportHub::enqueue(
     std::unique_lock<std::mutex> lk(mu_);
     auto route_it = routes_by_worker_.find(worker_id);
     if (route_it == routes_by_worker_.end()) throw std::invalid_argument("MpiDirectTransportHub: unknown worker id");
-    while (frame.size() > max_pending_frame_bytes_ - pending_frame_bytes_) {
+    // Verified byte-credit gate: enqueue only when the frame fits the
+    // remaining budget; otherwise wait for credit (timeout is the only
+    // failure).
+    while (simpler_tp_byte_credit(frame.size(), max_pending_frame_bytes_,
+                                  pending_frame_bytes_) == 1u) {
         throw_if_route_terminal_locked(route_it->second);
         if (cv_.wait_until(lk, deadline) == std::cv_status::timeout) {
             raise_locked("timed out waiting for outbound frame credit");
@@ -161,7 +175,10 @@ std::optional<MpiDirectOutboundFrame> MpiDirectTransportHub::poll_outbound(doubl
         throw std::invalid_argument("MpiDirectTransportHub: poll timeout must be finite and non-negative");
     }
     std::unique_lock<std::mutex> lk(mu_);
-    if (outbound_.empty() && timeout_s > 0.0 && terminal_error_.empty() && !closed_) {
+    // Verified poll classification: wait only when there is nothing to take
+    // and a positive timeout; a terminal error or a closed hub is surfaced.
+    if (simpler_tp_poll(!outbound_.empty(), timeout_s > 0.0, !terminal_error_.empty(), closed_)
+        == 0u) {
         cv_.wait_for(lk, std::chrono::duration<double>(timeout_s), [this] {
             return !outbound_.empty() || !terminal_error_.empty() || closed_;
         });
@@ -179,10 +196,12 @@ std::optional<MpiDirectOutboundFrame> MpiDirectTransportHub::poll_outbound(doubl
 void MpiDirectTransportHub::complete_outbound(uint64_t ticket) {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = in_flight_bytes_.find(ticket);
-    if (it == in_flight_bytes_.end()) {
+    // Verified credit return: only a known ticket settles, and it returns
+    // exactly its own bytes (never double-subtract).
+    if (!simpler_tp_credit_return(it != in_flight_bytes_.end())) {
         raise_locked("unknown or already completed outbound ticket");
     }
-    pending_frame_bytes_ -= it->second;
+    pending_frame_bytes_ = simpler_tp_credit_after(pending_frame_bytes_, it->second);
     in_flight_bytes_.erase(it);
     cv_.notify_all();
 }

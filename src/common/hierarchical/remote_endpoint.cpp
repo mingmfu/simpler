@@ -11,6 +11,13 @@
 
 #include "remote_endpoint.h"
 
+// Verified decision core (src/common/verified/transport_credit_core.rs, verus
+// --no-cheating: 18 verified, 0 errors): the outer classification of the
+// cross-process exchange spin.
+extern "C" uint32_t simpler_tp_exchange(bool is_done, bool is_shutdown, bool is_failed,
+                                        bool is_terminal, bool shape_ok, bool deadline);
+extern "C" bool simpler_tp_shape_fatal(bool is_done, bool shape_ok);
+
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -867,7 +874,14 @@ std::vector<std::vector<uint8_t>> MpiGroupMailboxChannel::run_exchange(
     const Deadline deadline = deadline_from_now(runtime_timeout_s_);
     while (true) {
         const auto state = static_cast<RequestState>(load_i32(OFF_REQUEST_STATE));
-        if (state == RequestState::TASK_DONE) {
+        // Verified outer classification (transport_credit_core.rs). The DONE
+        // arm's response-vector validation stays verbatim below, because each
+        // of its three checks raises a distinct diagnostic.
+        const uint32_t verdict = simpler_tp_exchange(
+            state == RequestState::TASK_DONE, state == RequestState::SHUTDOWN_DONE,
+            state == RequestState::TASK_FAILED, terminal(), true,
+            std::chrono::steady_clock::now() >= deadline);
+        if (verdict == 0u) {
             const uint32_t response_count = read_u32(OFF_RESPONSE_COUNT);
             const size_t response_bytes = read_u32(OFF_RESPONSE_BYTES);
             const uint32_t expected_count = target == Target::PER_RANK ? static_cast<uint32_t>(world_size_) : 1U;
@@ -912,18 +926,18 @@ std::vector<std::vector<uint8_t>> MpiGroupMailboxChannel::run_exchange(
             store_i32(OFF_REQUEST_STATE, static_cast<int32_t>(RequestState::IDLE));
             return responses;
         }
-        if (state == RequestState::SHUTDOWN_DONE) {
+        if (verdict == 1u) {
             store_i32(OFF_REQUEST_STATE, static_cast<int32_t>(RequestState::IDLE));
             return {{}};
         }
-        if (state == RequestState::TASK_FAILED || terminal()) {
+        if (verdict == 2u) {
             const std::string reason = terminal_reason();
             if (!terminal()) store_i32(OFF_REQUEST_STATE, static_cast<int32_t>(RequestState::IDLE));
             throw std::runtime_error(
                 "MpiGroupMailboxChannel: MPI group request failed" + (reason.empty() ? std::string() : ": " + reason)
             );
         }
-        if (std::chrono::steady_clock::now() >= deadline) {
+        if (verdict == 4u) {
             mark_terminal("MPI group mailbox request timed out at sequence " + std::to_string(sequence));
             kill_mpirun_group();
             throw std::runtime_error("MpiGroupMailboxChannel: request timed out");
