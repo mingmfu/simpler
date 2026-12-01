@@ -240,6 +240,7 @@ nav:
       - Python Packaging: python-packaging.md
       - Sanitizers: sanitizers.md
       - Sim Multi-Device Isolation: sim-multi-device-isolation.md
+      - Formally Verified Decision Cores: verified-common.md
   - Troubleshooting:
       - Overview: troubleshooting/README.md
       - Device error codes:

@@ -97,6 +97,7 @@ changing simpler's own internals.
 | [Python Packaging](python-packaging.md) | Wheel layout, `simpler` vs `simpler_setup`, asset packaging |
 | [Compiler Sanitizers](sanitizers.md) | ASAN / UBSan / TSAN builds |
 | [Sim Multi-Device Isolation](sim-multi-device-isolation.md) | How the simulator isolates concurrent virtual devices |
+| [Formally Verified Decision Cores](verified-common.md) | The 14 Verus-verified decision cores in `src/common`: what is proved, the refinement evidence, how the verified layer is wired into the runtimes, and the explicit trust boundary |
 
 ## When something is broken
 
